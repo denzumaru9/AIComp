@@ -19,12 +19,18 @@ export class OpportunityService {
 
   async create(creatorId: string, input: unknown) {
     const body = requestObject(input);
-    rejectUnknown(body, ['id', 'category', 'demandEvidenceCount', 'evidenceRefs', 'customerFit', 'deliveryReadiness', 'revenuePotential', 'capturedAt']);
+    rejectUnknown(body, ['id', 'category', 'demandEvidenceCount', 'evidenceReferenceIds', 'customerFit', 'deliveryReadiness', 'revenuePotential', 'capturedAt']);
+    if (!Array.isArray(body.evidenceReferenceIds) || body.evidenceReferenceIds.length > 50 ||
+        body.evidenceReferenceIds.some((id) => typeof id !== 'string' || !id.trim() || id.length > 100) ||
+        new Set(body.evidenceReferenceIds).size !== body.evidenceReferenceIds.length) {
+      throw new AuthError('evidenceReferenceIds must contain up to 50 unique evidence IDs', 400);
+    }
+    const evidenceReferenceIds = body.evidenceReferenceIds as string[];
     const candidate: OpportunityCandidate = {
       id: requiredText(body.id, 'id', 100),
       category: requiredText(body.category, 'category', 80),
       demandEvidenceCount: body.demandEvidenceCount as number,
-      evidenceRefs: body.evidenceRefs as string[],
+      evidenceRefs: evidenceReferenceIds,
       customerFit: body.customerFit as number,
       deliveryReadiness: body.deliveryReadiness as number,
       revenuePotential: body.revenuePotential as OpportunityCandidate['revenuePotential'],
@@ -39,6 +45,24 @@ export class OpportunityService {
     const components: Prisma.InputJsonValue | typeof Prisma.JsonNull = assessment.components
       ? assessment.components as Prisma.InputJsonValue : Prisma.JsonNull;
     return this.db.$transaction(async (tx) => {
+      const verifiedEvidence = await tx.evidenceReference.findMany({
+        where: {
+          creatorId,
+          id: { in: evidenceReferenceIds },
+          record: {
+            is: {
+              creatorId,
+              freshnessState: 'CURRENT',
+              source: { is: { creatorId, policyState: 'APPROVED' } },
+            },
+          },
+        },
+        select: { id: true },
+        take: 50,
+      });
+      if (verifiedEvidence.length !== evidenceReferenceIds.length) {
+        throw new AuthError('One or more evidence references are unavailable, stale, or not owned by this Creator', 400);
+      }
       const record = await tx.opportunityRecord.create({
         data: {
           creatorId,
@@ -54,10 +78,16 @@ export class OpportunityService {
           confidence: assessment.confidence,
           components,
           limitations: assessment.limitations,
+          evidenceReferences: {
+            create: evidenceReferenceIds.map((evidenceReferenceId) => ({
+              creator: { connect: { id: creatorId } },
+              evidenceReference: { connect: { id_creatorId: { id: evidenceReferenceId, creatorId } } },
+            })),
+          },
         },
       });
       await tx.securityAuditLog.create({
-        data: { creatorId, action: 'opportunity.create', outcome: 'success', metadata: { opportunityId: record.id, assessmentStatus: assessment.status } },
+        data: { creatorId, action: 'opportunity.create', outcome: 'success', metadata: { opportunityId: record.id, assessmentStatus: assessment.status, evidenceReferenceIds } },
       });
       return record;
     });
