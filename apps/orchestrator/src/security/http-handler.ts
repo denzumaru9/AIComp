@@ -99,6 +99,11 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
     }
 
     try {
+      if (req.method === 'GET' && url.pathname === '/auth/registration-status') {
+        send(res, 200, { registrationOpen: await auth.isRegistrationOpen() });
+        return true;
+      }
+
       if (req.method === 'POST' && (url.pathname === '/auth/register' || url.pathname === '/auth/login')) {
         const body = await readBody(req);
         const email = typeof body.email === 'string' ? body.email : '';
