@@ -82,6 +82,12 @@ export function createCreatorIntelligenceHandler(
         send(res, 200, { opportunities: await opportunities.list(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
         return true;
       }
+      if (path === '/creator/opportunities/compare' && method === 'GET') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        const rawIds = url.searchParams.get('ids') ?? '';
+        send(res, 200, { opportunities: await opportunities.compare(identity.creatorId, rawIds.split(',').filter(Boolean)) });
+        return true;
+      }
       if (path === '/creator/opportunities' && method === 'POST') {
         if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
         send(res, 201, { opportunity: await opportunities.create(identity.creatorId, await readBody(req)) });
