@@ -25,7 +25,7 @@ function json(value: unknown, field: string, maxBytes = 12000): Prisma.InputJson
   const serialized = JSON.stringify(value);
   if (!serialized || serialized.length > maxBytes) throw new AuthError(`${field} is too large or invalid`, 400);
   const scan = (item: unknown): void => {
-    if (typeof item === 'string' && SECRET_TEXT.test(item)) throw new AuthError('Credential-like information cannot be stored in Creator context', 400);
+    if (typeof item === 'string' && containsCredentialText(item)) throw new AuthError('Credential-like information cannot be stored in Creator context', 400);
     if (Array.isArray(item)) return item.forEach(scan);
     if (item && typeof item === 'object') {
       for (const [key, child] of Object.entries(item)) {
@@ -58,7 +58,7 @@ function date(value: unknown, field: string): Date | null {
   return new Date(value);
 }
 function safeMemory(content: string): void {
-  if (SECRET_TEXT.test(content)) throw new AuthError('Credential-like information cannot be stored as memory', 400);
+  if (containsCredentialText(content)) throw new AuthError('Credential-like information cannot be stored as memory', 400);
 }
 
 export class CreatorIntelligenceService {
