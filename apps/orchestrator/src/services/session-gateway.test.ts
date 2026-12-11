@@ -14,6 +14,9 @@ function createDatabase() {
       findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
     },
+    creatorSafetyState: {
+      findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }),
+    },
     agent: {
       update: vi.fn().mockResolvedValue({}),
     },
@@ -287,4 +290,72 @@ describe('SessionGateway', () => {
     expect(db.session.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: { not: 'STOPPED' }, creatorId: 'creator-a' } }));
     await gateway.stopAll();
   });
+  it('rejects new creator sessions while emergency stop is active', async () => {
+    const db = createDatabase();
+    db.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
+    const adapter = new MockAdapter();
+    const create = vi.spyOn(adapter, 'createSession');
+    const gateway = new SessionGateway(
+      adapter,
+      { publish: vi.fn(), publishStatus: vi.fn() } as unknown as EventBus,
+      db as unknown as PrismaClient,
+      60_000,
+    );
+
+    await expect(gateway.createSession('blocked', 'Must not run', undefined, 'creator-a'))
+      .rejects.toThrow('emergency control');
+    expect(create).not.toHaveBeenCalled();
+    await gateway.stopAll();
+  });
+
+  it('serializes creator commands with emergency stop and blocks later messages', async () => {
+    const db = createDatabase();
+    db.session.findFirst.mockResolvedValue({ sessionId: 'owned-session' });
+    db.session.findMany.mockResolvedValue([{ sessionId: 'owned-session' }]);
+    let finishSend!: () => void;
+    const sendGate = new Promise<void>((resolve) => { finishSend = resolve; });
+    const close = vi.fn().mockResolvedValue(undefined);
+    const handle = {
+      sessionId: 'owned-session',
+      configId: 'cea',
+      send: vi.fn(() => sendGate),
+      close,
+    };
+    const adapter = {
+      createSession: vi.fn().mockResolvedValue(handle),
+      listSessions: vi.fn().mockResolvedValue([]),
+      stop: vi.fn(),
+      stopAll: vi.fn().mockResolvedValue(undefined),
+    };
+    const gateway = new SessionGateway(
+      adapter as unknown as import('../adapters/adapter.js').GatewayAdapter,
+      { publish: vi.fn(), publishStatus: vi.fn() } as unknown as EventBus,
+      db as unknown as PrismaClient,
+      60_000,
+    );
+
+    await gateway.createSession('owned', 'Start', undefined, 'creator-a');
+    const sending = gateway.sendMessage('owned-session', 'In flight', undefined, 'creator-a');
+    await Promise.resolve();
+    await Promise.resolve();
+    const stopping = gateway.stopCreatorSessions('creator-a');
+
+    expect(close).not.toHaveBeenCalled();
+    finishSend();
+    await sending;
+    await stopping;
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(db.session.updateMany).toHaveBeenCalledWith({
+      where: { sessionId: 'owned-session' },
+      data: { status: 'STOPPED' },
+    });
+
+    db.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
+    await expect(gateway.sendMessage('owned-session', 'After stop', undefined, 'creator-a'))
+      .rejects.toThrow('emergency control');
+    expect(handle.send).toHaveBeenCalledTimes(1);
+    await gateway.stopAll();
+  });
+
 });
