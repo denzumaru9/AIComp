@@ -1,7 +1,7 @@
 import { spawn } from 'child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { resolveWorkspaceCwd, MAX_PROVIDER_OUTPUT_LINE_BYTES } from './runtime-policy.js';
+import { resolveWorkspaceCwd, MAX_PROVIDER_OUTPUT_LINE_BYTES, waitForProviderSessionInitialization } from './runtime-policy.js';
 import type { ChildProcess } from 'child_process';
 import { listSessions as sdkListSessions } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentEvent, EventStream } from '@aicomp/shared';
@@ -159,38 +159,9 @@ export class ClaudeAdapter implements GatewayAdapter {
 
     // Register startup failure handlers before writing, so a fast CLI exit cannot
     // race past the initialization wait and leave a stale process entry.
-    const startup = new Promise<void>((resolve, reject) => {
-      let check: ReturnType<typeof setInterval> | undefined;
-      let timeout: ReturnType<typeof setTimeout>;
-      const cleanup = () => {
-        if (check) clearInterval(check);
-        clearTimeout(timeout);
-        proc.off('error', onError);
-        proc.off('close', onClose);
-      };
-      const onError = (error: Error) => { cleanup(); reject(error); };
-      const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
-        if (!cli.sessionId) {
-          cleanup();
-          reject(new Error(`Claude CLI exited before session initialization (code=${code ?? 'null'}, signal=${signal ?? 'none'})`));
-        }
-      };
-      timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error(`Claude CLI did not initialize a session within 10 seconds (${configId})`));
-      }, 10_000);
-      proc.once('error', onError);
-      proc.once('close', onClose);
-      check = setInterval(() => {
-        if (cli.sessionId) {
-          cleanup();
-          resolve();
-        }
-      }, 100);
-    });
-
+    const startup = waitForProviderSessionInitialization(proc, () => cli.sessionId);
     try {
-      proc.stdin!.write(fullPrompt + '\n');
+      proc.stdin!.write(fullPrompt + '\\n');
       await startup;
     } catch (error) {
       this.cliProcesses.delete(processKey);
