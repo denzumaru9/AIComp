@@ -93,6 +93,12 @@ export function createCreatorIntelligenceHandler(
         send(res, 201, { opportunity: await opportunities.create(identity.creatorId, await readBody(req)) });
         return true;
       }
+      const opportunityReview = path.match(/^\\/creator\\/opportunities\\/([^/]+)\\/review$/);
+      if (opportunityReview && method === 'PATCH') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        send(res, 200, { opportunity: await opportunities.review(identity.creatorId, decodeURIComponent(opportunityReview[1]!), await readBody(req)) });
+        return true;
+      }
       const opportunity = path.match(/^\/creator\/opportunities\/([^/]+)$/);
       if (opportunity && method === 'GET') {
         if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
