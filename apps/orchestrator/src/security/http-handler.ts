@@ -82,7 +82,9 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
     if (!url.pathname.startsWith('/auth/') && !url.pathname.startsWith('/security/')) return false;
 
     const origin = req.headers.origin;
-    if (origin && (origin === 'http://localhost:3000' || origin === 'http://localhost:3001' || /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin))) {
+    const allowedOrigin = !origin || origin === 'http://localhost:3000' || origin === 'http://localhost:3001' || /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin);
+    if (!allowedOrigin) { send(res, 403, { error: 'Origin is not allowed' }); return true; }
+    if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
