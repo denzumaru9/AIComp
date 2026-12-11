@@ -513,6 +513,7 @@ model KnowledgeIngestionJob {
   sourceId       String
   source         KnowledgeSource           @relation(fields: [sourceId, creatorId], references: [id, creatorId], onDelete: Cascade)
   idempotencyKey String
+  requestHash    String
   status         KnowledgeIngestionStatus  @default(ACCEPTED)
   attempts       Int                       @default(0)
   errorCode      String?
