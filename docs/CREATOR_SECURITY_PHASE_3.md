@@ -65,4 +65,4 @@ The Creator Identity & Critical Security implementation is complete for the curr
 3. Extend automated security coverage to full browser CSRF scenarios and restore/restart recovery with real Redis and multiple clients. Provider-hang Emergency Stop regression coverage is now included; verify it again in CI.
 4. Complete an independent security review and production configuration review.
 
-The current rate limiter is process-local. Production multi-instance deployments must replace it with a shared store such as Redis and add edge-level abuse protection. The app must run behind HTTPS in production.
+Authentication and MFA throttling use an atomic Redis counter shared across Orchestrator instances and fail closed when Redis is unavailable. Keep Redis private and add edge-level abuse protection. The app must run behind HTTPS in production.
