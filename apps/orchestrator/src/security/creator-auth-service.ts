@@ -322,6 +322,10 @@ export class CreatorAuthService {
         where: { creatorId: creator.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      await tx.creatorMfaChallenge.updateMany({
+        where: { creatorId: creator.id, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
       await tx.securityAuditLog.create({
         data: { creatorId: creator.id, action: 'creator.account.recovery', outcome: 'success' },
       });
