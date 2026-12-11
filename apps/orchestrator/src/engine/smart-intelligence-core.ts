@@ -5,6 +5,8 @@ import { IntentIntelligence } from './intent-intelligence.js';
 import { ReasoningEngine } from './reasoning-engine.js';
 import { AdaptivePlanner, DEFAULT_INTELLIGENCE_BUDGET } from './adaptive-planner.js';
 import { KnowledgeRegistry } from './knowledge-registry.js';
+import { MultidisciplinaryReasoner } from './multidisciplinary-reasoner.js';
+import type { MultidisciplinaryAssessment } from './multidisciplinary-reasoner.js';
 
 export interface IntelligenceRequest {
   input: string;
@@ -20,6 +22,7 @@ export interface IntelligenceResponse {
   decision: DecisionRecord;
   plan?: IntelligencePlan;
   selectedAgents: string[];
+  multidisciplinaryAssessment: MultidisciplinaryAssessment;
   contextSummary: { recentTurnCount: number; previousCategory?: string };
   validationIssues: string[];
   mode: 'DETERMINISTIC_RULES';
@@ -32,6 +35,7 @@ export interface IntelligenceCoreDependencies {
   reasoning?: ReasoningEngine;
   planner?: AdaptivePlanner;
   knowledge?: KnowledgeRegistry;
+  multidisciplinaryReasoner?: MultidisciplinaryReasoner;
 }
 
 /**
@@ -44,12 +48,14 @@ export class SmartIntelligenceCore {
   private readonly reasoning: ReasoningEngine;
   private readonly planner: AdaptivePlanner;
   private readonly knowledge: KnowledgeRegistry;
+  private readonly multidisciplinaryReasoner: MultidisciplinaryReasoner;
 
   constructor(dependencies: IntelligenceCoreDependencies = {}) {
     this.context = dependencies.context ?? new ContextManager();
     this.intent = dependencies.intent ?? new IntentIntelligence();
     this.reasoning = dependencies.reasoning ?? new ReasoningEngine();
     this.knowledge = dependencies.knowledge ?? new KnowledgeRegistry();
+    this.multidisciplinaryReasoner = dependencies.multidisciplinaryReasoner ?? new MultidisciplinaryReasoner(this.knowledge);
     this.planner = dependencies.planner ?? new AdaptivePlanner(this.knowledge);
   }
 
@@ -72,6 +78,9 @@ export class SmartIntelligenceCore {
         validationIssues.push('plan.tasks: Work package budget exceeded.');
       }
     }
+    const multidisciplinaryAssessment = this.multidisciplinaryReasoner.analyze(request.input, {
+      maxSpecialists: Math.min(4, budget.maxConcurrentAgents + 1),
+    });
     const selectedAgents = [...new Set((plan?.tasks ?? [])
       .map((task) => task.assignedAgentId)
       .filter((id): id is string => typeof id === 'string' && this.knowledge.has(id)))];
@@ -82,6 +91,7 @@ export class SmartIntelligenceCore {
       decision,
       ...(plan && validationIssues.length === 0 ? { plan } : {}),
       selectedAgents,
+      multidisciplinaryAssessment,
       contextSummary: { recentTurnCount: prior.turns.length, previousCategory: prior.lastCategory },
       validationIssues,
       mode: 'DETERMINISTIC_RULES',
