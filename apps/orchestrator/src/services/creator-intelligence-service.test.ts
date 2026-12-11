@@ -13,6 +13,7 @@ function createDatabase() {
         { id: 'high', priority: 'HIGH', sortOrder: 0, createdAt: new Date('2026-01-03') },
       ]),
       create: vi.fn().mockResolvedValue({ id: 'goal-1', title: 'Sustainable income' }),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     creatorConstraint: { findMany: vi.fn().mockResolvedValue([]) },
     creatorPreference: { findMany: vi.fn().mockResolvedValue([]) },
@@ -70,6 +71,17 @@ describe('CreatorIntelligenceService', () => {
     expect(context.clarificationRequired).toBe(true);
     expect(context.warnings.some((warning) => warning.includes('Contradictory explicit constraints'))).toBe(true);
     expect(context.warnings.some((warning) => warning.includes('inferred BUDGET') && warning.includes('superseded'))).toBe(true);
+  });
+
+  it('does not update a goal when the guessed ID is not owned by the authenticated creator', async () => {
+    const db = createDatabase();
+    const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
+
+    await expect(service.updateGoal('creator-a', 'goal-owned-by-b', { title: 'Attempted overwrite' }))
+      .rejects.toMatchObject({ statusCode: 404 });
+    expect(db.creatorGoal.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'goal-owned-by-b', creatorId: 'creator-a' },
+    }));
   });
 
   it('rejects credential-like memory instead of persisting it', async () => {
