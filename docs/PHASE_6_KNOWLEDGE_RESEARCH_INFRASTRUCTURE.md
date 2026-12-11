@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, and Phase 5 evidence assembly implemented. Latest fully passing CI is commit `f022e9b` (run `48820144185`).  
+**Status:** Core Creator-scoped knowledge and research implementation delivered. Latest verified pre-sync PR CI #358 passed on `b21ef4294dc88830555ec094f00d0cb96c85cbe1`; the branch ancestry has since been synchronized with Phase 5, so fresh CI on the synchronized head is pending. Some acceptance items remain open, including semantic conflict assessment and independent security review.  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
