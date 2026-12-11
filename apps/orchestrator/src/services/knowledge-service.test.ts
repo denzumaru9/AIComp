@@ -39,7 +39,7 @@ function database() {
       create: vi.fn().mockResolvedValue({ id: 'job-a' }),
     },
     evidenceReference: {
-      create: vi.fn().mockImplementation(async ({ data }: any) => ({ id: `evidence-${++evidenceSequence}`, ...data })),
+      upsert: vi.fn().mockImplementation(async ({ create }: any) => ({ id: `evidence-${++evidenceSequence}`, ...create })),
     },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
     $queryRaw: vi.fn().mockResolvedValue([]),
@@ -237,8 +237,14 @@ describe('KnowledgeService Creator boundaries', () => {
     expect(result.results[0]!.evidenceReference).toMatchObject({
       id: 'evidence-1', recordId: 'record-a', locator: 'text:0',
     });
-    expect(db.evidenceReference.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
+    expect(db.evidenceReference.upsert).toHaveBeenCalledWith({
+      where: {
+        creatorId_recordId_contentHash_locator: {
+          creatorId: 'creator-a', recordId: 'record-a', contentHash: 'hash-a', locator: 'text:0',
+        },
+      },
+      update: {},
+      create: expect.objectContaining({
         creator: { connect: { id: 'creator-a' } },
         record: { connect: { id_creatorId: { id: 'record-a', creatorId: 'creator-a' } } },
         trustClass: 'USER_SUPPLIED',
