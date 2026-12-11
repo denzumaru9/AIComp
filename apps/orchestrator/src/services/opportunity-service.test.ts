@@ -9,10 +9,10 @@ function database() {
       create: vi.fn().mockResolvedValue({ id: 'record-a', creatorId: 'creator-a', score: 75 }),
       findMany: vi.fn().mockResolvedValue([{ id: 'record-a' }]),
       findFirst: vi.fn().mockResolvedValue(null),
-      evidenceReference: { findMany: vi.fn().mockResolvedValue([{ id: 'evidence-a' }, { id: 'evidence-b' }, { id: 'evidence-c' }]) },
       opportunityEvidenceReference: { createMany: vi.fn().mockResolvedValue({ count: 3 }) },
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    evidenceReference: { findMany: vi.fn().mockResolvedValue([{ id: 'evidence-a' }, { id: 'evidence-b' }, { id: 'evidence-c' }]) },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
   db.$transaction = vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback(db));
