@@ -295,7 +295,7 @@ export class CreatorIntelligenceService {
       this.db.creatorGoal.findMany({ where: { creatorId, status: 'ACTIVE' }, take: 20 }),
       this.db.creatorConstraint.findMany({ where: { creatorId, active: true }, take: 30, orderBy: [{ provenance: 'asc' }, { createdAt: 'asc' }] }),
       this.db.creatorPreference.findMany({ where: { creatorId }, take: 30, orderBy: [{ provenance: 'asc' }, { pinned: 'desc' }, { updatedAt: 'desc' }] }),
-      this.db.creatorMemory.findMany({ where: { creatorId, archivedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, take: 30, orderBy: [{ pinned: 'desc' }, { provenance: 'asc' }, { updatedAt: 'desc' }] }),
+      this.db.creatorMemory.findMany({ where: { creatorId, archivedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, take: 30, orderBy: [{ provenance: 'asc' }, { pinned: 'desc' }, { updatedAt: 'desc' }] }),
     ]);
     goals.sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9) || a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime());
     return {
