@@ -219,20 +219,23 @@ export class SessionGateway {
             },
           });
         }
-        await active.handle.send(message, targetAgent);
-      } catch (error) {
-        // A failed send usually means the provider process is no longer usable.
-        // Release the stale handle and make the persisted session resumable.
-        this.clearIdleTimer(sessionId);
-        if (this.sessions.get(sessionId) === active) {
-          this.sessions.delete(sessionId);
-          await active.handle.close().catch(() => undefined);
-          await this.db.session.updateMany({
-            where: { sessionId, status: 'ACTIVE' },
-            data: { status: 'IDLE' },
-          });
+
+        try {
+          await active.handle.send(message, targetAgent);
+        } catch (error) {
+          // A failed send usually means the provider process is no longer usable.
+          // Release the stale handle and make the persisted session resumable.
+          this.clearIdleTimer(sessionId);
+          if (this.sessions.get(sessionId) === active) {
+            this.sessions.delete(sessionId);
+            await active.handle.close().catch(() => undefined);
+            await this.db.session.updateMany({
+              where: { sessionId, status: 'ACTIVE' },
+              data: { status: 'IDLE' },
+            });
+          }
+          throw error;
         }
-        throw error;
       } finally {
         active.inFlight = Math.max(0, active.inFlight - 1);
         if (active.inFlight === 0 && this.sessions.get(sessionId) === active) {
