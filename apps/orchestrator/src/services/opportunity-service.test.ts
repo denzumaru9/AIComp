@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { AuthError } from '../security/creator-auth-service.js';
+import { OpportunityService } from './opportunity-service.js';
+
+function database() {
+  const db: any = {
+    opportunityRecord: {
+      create: vi.fn().mockResolvedValue({ id: 'record-a', creatorId: 'creator-a', score: 75 }),
+      findMany: vi.fn().mockResolvedValue([{ id: 'record-a' }]),
+      findFirst: vi.fn().mockResolvedValue(null),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
+  };
+  db.$transaction = vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback(db));
+  return db;
+}
+const input = {
+  id: 'opp-001', category: 'service', demandEvidenceCount: 4,
+  evidenceRefs: ['survey:1', 'customer:2', 'market-note:3'],
+  customerFit: 0.8, deliveryReadiness: 0.7,
+  revenuePotential: 'medium', capturedAt: '2026-12-11T00:00:00.000Z',
+};
+
+describe('OpportunityService', () => {
+  it('persists a creator-owned, explainable assessment and audit entry', async () => {
+    const db = database();
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    const result = await service.create('creator-a', input);
+    expect(result.id).toBe('record-a');
+    expect(db.opportunityRecord.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ creatorId: 'creator-a', category: 'service', score: 75 }),
+    }));
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ creatorId: 'creator-a', action: 'opportunity.create', outcome: 'success' }),
+    }));
+  });
+
+  it('rejects client-supplied ownership and unknown fields', async () => {
+    const db = database();
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', { ...input, creatorId: 'creator-b' })).rejects.toBeInstanceOf(AuthError);
+    expect(db.opportunityRecord.create).not.toHaveBeenCalled();
+  });
+
+  it('lists only records for the authenticated creator with a bounded limit', async () => {
+    const db = database();
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await service.list('creator-a', 10);
+    expect(db.opportunityRecord.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { creatorId: 'creator-a' }, take: 10 }));
+    await expect(service.list('creator-a', 1000)).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it('does not reveal a record owned by another creator', async () => {
+    const db = database();
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.get('creator-a', 'record-owned-by-b')).rejects.toMatchObject({ statusCode: 404 });
+    expect(db.opportunityRecord.findFirst).toHaveBeenCalledWith({ where: { id: 'record-owned-by-b', creatorId: 'creator-a' } });
+  });
+
+  it('requires an owned record before deletion and audits successful deletion', async () => {
+    const db = database();
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.delete('creator-a', 'record-owned-by-b')).rejects.toMatchObject({ statusCode: 404 });
+    expect(db.securityAuditLog.create).not.toHaveBeenCalled();
+    db.opportunityRecord.deleteMany.mockResolvedValue({ count: 1 });
+    await service.delete('creator-a', 'record-a');
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ creatorId: 'creator-a', action: 'opportunity.delete' }),
+    }));
+  });
+});
