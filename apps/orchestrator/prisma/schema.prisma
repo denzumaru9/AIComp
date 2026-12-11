@@ -509,6 +509,7 @@ model EvidenceReference {
   opportunityLinks OpportunityEvidenceReference[]
 
   @@unique([id, creatorId])
+  @@unique([creatorId, recordId, contentHash, locator])
   @@index([creatorId, recordId, retrievedAt])
 }
 
