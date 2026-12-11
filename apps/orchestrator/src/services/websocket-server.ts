@@ -244,8 +244,15 @@ export class WebSocketServer {
           socket.emit('session:list', []);
           return;
         }
-        const sessions = await this.sessionGateway.listSessions(creatorId);
-        socket.emit('session:list', sessions);
+        try {
+          // Re-check permission for every packet so a revoked grant takes effect
+          // without requiring the creator to reconnect their WebSocket.
+          await this.authService!.requirePermission(creatorId, 'session', 'read');
+          const sessions = await this.sessionGateway.listSessions(creatorId);
+          socket.emit('session:list', sessions);
+        } catch {
+          socket.emit('session:list', []);
+        }
       });
 
       // Remote terminal launch is intentionally unsupported in Codespaces/web clients.
