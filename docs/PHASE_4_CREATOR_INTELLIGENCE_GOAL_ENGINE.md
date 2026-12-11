@@ -102,20 +102,20 @@ Phase 4 implements the Creator context and goal foundation only. Opportunity dis
 
 ## 7. Acceptance criteria
 
-- [ ] Phase 3 authentication and Creator ownership remain mandatory.
-- [ ] Creator can read and update a persistent profile and vision.
-- [ ] Creator can manage multiple goals and measurable outcomes.
-- [ ] Goal priorities and conflicts have deterministic, explainable handling.
-- [ ] Creator constraints are stored with explicit/inferred provenance.
-- [ ] Preferences and memories are Creator-scoped, inspectable, editable, and deletable.
-- [ ] No secrets are stored in preference memory.
-- [ ] Context assembly is bounded, provenance-aware, and isolated by Creator.
-- [ ] Explicit instructions outrank inferred context.
-- [ ] No paid provider/service or external action is enabled implicitly.
-- [ ] Audit logs cover context mutations without leaking sensitive values.
-- [ ] Tests cover validation, ownership isolation, permissions, and context assembly.
-- [ ] Workspace typecheck, tests, build, migrations, and health checks pass in CI.
-- [ ] Documentation clearly states what is implemented and what remains future work.
+- [x] Phase 3 authentication and Creator ownership remain mandatory.
+- [x] Creator can read and update a persistent profile and vision.
+- [x] Creator can manage multiple goals and measurable outcomes.
+- [x] Goal priorities and conflicts have deterministic, explainable handling.
+- [x] Creator constraints are stored with explicit/inferred provenance.
+- [x] Preferences and memories are Creator-scoped, inspectable, editable, and deletable.
+- [x] No secrets are stored in preference memory.
+- [x] Context assembly is bounded, provenance-aware, and isolated by Creator.
+- [x] Explicit instructions outrank inferred context.
+- [x] No paid provider/service or external action is enabled implicitly.
+- [x] Audit logs cover context mutations without leaking sensitive values.
+- [x] Tests cover validation, ownership isolation, permissions, and context assembly.
+- [x] Workspace typecheck, tests, build, migrations, and health checks pass in CI.
+- [x] Documentation clearly states what is implemented and what remains future work.
 
 ## 8. Explicit non-goals
 
