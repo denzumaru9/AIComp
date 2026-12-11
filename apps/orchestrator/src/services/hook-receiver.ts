@@ -124,7 +124,7 @@ export class HookReceiver {
 
       case 'SessionEnd': {
         console.log(`[Hook] Session ended: ${sessionId?.slice(0, 8)}`);
-        this.cleanupAll();
+        await this.cleanupAll(sessionId);
         break;
       }
 
@@ -138,9 +138,9 @@ export class HookReceiver {
         }
 
         // SHUTDOWN DETECTION: if this agent already reported back, this is a shutdown re-spawn
-        if (agentName && this.reportedAgents.has(agentName)) {
-          this.shutdownAgents.add(agentName);
-          this.shutdownAgents.add(agentId);
+        const scopedAgentKey = this.sessionAgentKey(sessionId, agentName);
+        if (agentName && this.reportedAgents.has(scopedAgentKey)) {
+          this.shutdownAgents.add(scopedAgentKey);
           console.log(`[Hook] ⏭️  Ignoring shutdown re-spawn: ${agentName}`);
           break; // Don't activate in UI, don't draw lines
         }
@@ -148,20 +148,20 @@ export class HookReceiver {
         console.log(`[Hook] 🚀 Subagent START: ${agentName} session=${sessionId?.slice(0, 8)}`);
 
         // CEA is coordinating while teammates work
-        if (this.activeCollabs.size === 0) {
-          await this.updateAgentStatus('cea', AgentStatus.THINKING);
+        if (this.countActiveCollabs(sessionId) === 0) {
+          await this.updateAgentStatus('cea', AgentStatus.THINKING, sessionId);
         }
 
         // Activate specialist in UI + draw line
         if (agentName && AGENT_ROLE_MAP.has(agentName)) {
-          await this.updateAgentStatus(agentName, AgentStatus.THINKING);
+          await this.updateAgentStatus(agentName, AgentStatus.THINKING, sessionId);
 
           const color = LINE_COLORS[this.colorIndex % LINE_COLORS.length];
           this.colorIndex++;
           const collabId = `hook-${agentName}-${Date.now()}`;
-          this.activeCollabs.set(agentName, collabId);
+          this.activeCollabs.set(scopedAgentKey, collabId);
 
-          await this.emitCollaboration('start', agentName, collabId, color);
+          await this.emitCollaboration('start', agentName, collabId, color, sessionId);
         }
         break;
       }
@@ -170,10 +170,10 @@ export class HookReceiver {
         const agentName = this.agentIdToName.get(agentId) ?? agentId;
 
         // If this is a shutdown cycle agent, just clean up silently
-        if (this.shutdownAgents.has(agentId) || this.shutdownAgents.has(agentName)) {
+        const scopedAgentKey = this.sessionAgentKey(sessionId, agentName);
+        if (this.shutdownAgents.has(scopedAgentKey)) {
           console.log(`[Hook] ⏭️  Ignoring shutdown stop: ${agentName}`);
-          this.shutdownAgents.delete(agentId);
-          this.shutdownAgents.delete(agentName);
+          this.shutdownAgents.delete(scopedAgentKey);
           this.agentIdToName.delete(agentId);
           break;
         }
@@ -182,19 +182,19 @@ export class HookReceiver {
 
         if (agentName && AGENT_ROLE_MAP.has(agentName)) {
           // Set agent IDLE
-          await this.updateAgentStatus(agentName, AgentStatus.IDLE);
+          await this.updateAgentStatus(agentName, AgentStatus.IDLE, sessionId);
 
           // End communication line
-          const collabId = this.activeCollabs.get(agentName);
+          const collabId = this.activeCollabs.get(scopedAgentKey);
           if (collabId) {
-            this.activeCollabs.delete(agentName);
-            await this.emitCollaboration('end', agentName, collabId);
+            this.activeCollabs.delete(scopedAgentKey);
+            await this.emitCollaboration('end', agentName, collabId, undefined, sessionId);
           }
 
           // If ALL agents are now idle, set CEA to IDLE
-          if (this.activeCollabs.size === 0) {
+          if (this.countActiveCollabs(sessionId) === 0) {
             console.log(`[Hook] ✅ All teammates done — CEA → IDLE`);
-            await this.updateAgentStatus('cea', AgentStatus.IDLE);
+            await this.updateAgentStatus('cea', AgentStatus.IDLE, sessionId);
           }
         }
 
@@ -207,15 +207,15 @@ export class HookReceiver {
 
         // Team lead tool use
         if (!agentId && toolName) {
-          await this.updateAgentStatus('cea', AgentStatus.TOOL_CALLING);
+          await this.updateAgentStatus('cea', AgentStatus.TOOL_CALLING, sessionId);
           break;
         }
 
         // Ignore events from shutdown or already-reported agents
-        if (this.isIgnored(agentId, resolvedName)) break;
+        if (this.isIgnored(sessionId, agentId, resolvedName)) break;
 
         if (resolvedName && AGENT_ROLE_MAP.has(resolvedName)) {
-          await this.updateAgentStatus(resolvedName, AgentStatus.TOOL_CALLING);
+          await this.updateAgentStatus(resolvedName, AgentStatus.TOOL_CALLING, sessionId);
           await this.eventBus.publish({
             id: generateEventId(),
             agentId: resolvedName,
@@ -223,6 +223,7 @@ export class HookReceiver {
             seq: 1,
             stream: 'tool',
             timestamp: Date.now(),
+            sessionKey: sessionId || undefined,
             data: { tool: toolName, phase: 'start' },
           });
         }
@@ -234,7 +235,7 @@ export class HookReceiver {
 
         // Team lead tool use
         if (!agentId && toolName) {
-          await this.updateAgentStatus('cea', AgentStatus.THINKING);
+          await this.updateAgentStatus('cea', AgentStatus.THINKING, sessionId);
           break;
         }
 
@@ -242,7 +243,7 @@ export class HookReceiver {
         if (this.isIgnored(agentId, resolvedName)) break;
 
         if (resolvedName && AGENT_ROLE_MAP.has(resolvedName)) {
-          await this.updateAgentStatus(resolvedName, AgentStatus.THINKING);
+          await this.updateAgentStatus(resolvedName, AgentStatus.THINKING, sessionId);
           await this.eventBus.publish({
             id: generateEventId(),
             agentId: resolvedName,
@@ -250,6 +251,7 @@ export class HookReceiver {
             seq: 1,
             stream: 'tool',
             timestamp: Date.now(),
+            sessionKey: sessionId || undefined,
             data: { tool: toolName, phase: 'end' },
           });
         }
@@ -262,7 +264,7 @@ export class HookReceiver {
             console.log(`[Hook] 💬 SendMessage: ${resolvedName} → ${to}`);
             // If sending to team-lead, this agent has reported its results
             if (to === 'team-lead' || to === 'cea') {
-              this.reportedAgents.add(resolvedName);
+              this.reportedAgents.add(this.sessionAgentKey(sessionId, resolvedName));
             }
           }
         }
@@ -271,7 +273,7 @@ export class HookReceiver {
 
       case 'Stop': {
         if (!agentId) {
-          console.log(`[Hook] Team lead turn stopped (${this.activeCollabs.size} active)`);
+          console.log(`[Hook] Team lead turn stopped (${this.countActiveCollabs(sessionId)} active)`);
         }
         break;
       }
@@ -279,9 +281,9 @@ export class HookReceiver {
       case 'UserPromptSubmit': {
         console.log(`[Hook] User prompt submitted`);
         // Fresh task — reset reported agents tracking
-        this.reportedAgents.clear();
-        this.shutdownAgents.clear();
-        await this.updateAgentStatus('cea', AgentStatus.THINKING);
+        this.clearSessionSet(this.reportedAgents, sessionId);
+        this.clearSessionSet(this.shutdownAgents, sessionId);
+        await this.updateAgentStatus('cea', AgentStatus.THINKING, sessionId);
         break;
       }
 
@@ -294,22 +296,41 @@ export class HookReceiver {
   }
 
   /** Check if events from this agent should be ignored */
-  private isIgnored(agentId: string, resolvedName: string): boolean {
-    return this.shutdownAgents.has(agentId) ||
-           this.shutdownAgents.has(resolvedName);
+  private isIgnored(sessionId: string, agentId: string, resolvedName: string): boolean {
+    return this.shutdownAgents.has(this.sessionAgentKey(sessionId, resolvedName)) ||
+      (agentId ? this.shutdownAgents.has(this.sessionAgentKey(sessionId, agentId)) : false);
   }
 
   /** Clean up all state (session ended) */
-  private async cleanupAll(): Promise<void> {
-    for (const [agentName, collabId] of this.activeCollabs) {
-      await this.updateAgentStatus(agentName, AgentStatus.IDLE);
-      await this.emitCollaboration('end', agentName, collabId);
+  private sessionAgentKey(sessionId: string, agentName: string): string {
+    return `${sessionId || 'default'}:${agentName}`;
+  }
+
+  private countActiveCollabs(sessionId: string): number {
+    const prefix = `${sessionId || 'default'}:`;
+    return [...this.activeCollabs.keys()].filter((key) => key.startsWith(prefix)).length;
+  }
+
+  private clearSessionSet(values: Set<string>, sessionId: string): void {
+    const prefix = `${sessionId || 'default'}:`;
+    for (const value of values) if (value.startsWith(prefix)) values.delete(value);
+  }
+
+  private async cleanupAll(sessionId: string): Promise<void> {
+    const prefix = `${sessionId || 'default'}:`;
+    for (const [key, collabId] of [...this.activeCollabs]) {
+      if (!key.startsWith(prefix)) continue;
+      const agentName = key.slice(prefix.length);
+      await this.updateAgentStatus(agentName, AgentStatus.IDLE, sessionId);
+      await this.emitCollaboration('end', agentName, collabId, undefined, sessionId);
+      this.activeCollabs.delete(key);
     }
-    await this.updateAgentStatus('cea', AgentStatus.IDLE);
-    this.activeCollabs.clear();
-    this.agentIdToName.clear();
-    this.reportedAgents.clear();
-    this.shutdownAgents.clear();
+    await this.updateAgentStatus('cea', AgentStatus.IDLE, sessionId);
+    this.clearSessionSet(this.reportedAgents, sessionId);
+    this.clearSessionSet(this.shutdownAgents, sessionId);
+    for (const [agentId, agentName] of this.agentIdToName) {
+      if (this.shutdownAgents.has(this.sessionAgentKey(sessionId, agentName))) this.agentIdToName.delete(agentId);
+    }
   }
 
   /** Emit a collaboration line event */
@@ -318,6 +339,7 @@ export class HookReceiver {
     agentName: string,
     collabId: string,
     color?: string,
+    sessionId?: string,
   ): Promise<void> {
     await this.eventBus.publish({
       id: generateEventId(),
@@ -326,6 +348,7 @@ export class HookReceiver {
       seq: 1,
       stream: 'collaboration' as EventStream,
       timestamp: Date.now(),
+      ...(sessionId ? { sessionKey: sessionId } : {}),
       data: {
         phase,
         collaborationId: collabId,
@@ -336,7 +359,7 @@ export class HookReceiver {
   }
 
   /** Update agent status in DB and broadcast via WebSocket */
-  private async updateAgentStatus(agentId: string, status: AgentStatus): Promise<void> {
+  private async updateAgentStatus(agentId: string, status: AgentStatus, sessionId?: string): Promise<void> {
     console.log(`[Hook] 📡 ${agentId} → ${status}`);
     if (this.db) {
       const roleMeta = AGENT_ROLE_MAP.get(agentId);
@@ -366,6 +389,7 @@ export class HookReceiver {
       seq: 1,
       stream: 'lifecycle',
       timestamp: Date.now(),
+      ...(sessionId ? { sessionKey: sessionId } : {}),
       data: { phase },
     });
   }
