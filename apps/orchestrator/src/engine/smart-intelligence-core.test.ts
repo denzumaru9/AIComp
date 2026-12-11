@@ -96,6 +96,10 @@ describe('Smart Intelligence Core v2', () => {
     expect(result.disclaimer).toContain('bukan pekerjaan nyata');
     expect(events.some((event) => String(event.data.text ?? '').includes('SMART INTELLIGENCE CORE'))).toBe(true);
     expect(events.some((event) => String(event.data.text ?? '').includes('Perspektif multidisiplin'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Asumsi:'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Hal yang belum diketahui:'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Referensi bukti: request-text'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Batasan penilaian:'))).toBe(true);
     expect(events.every((event) => !String(event.data.text ?? '').includes('VERIFIED'))).toBe(true);
   });
 
