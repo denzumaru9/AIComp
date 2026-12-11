@@ -16,6 +16,10 @@ type SearchRow = {
   id: string;
   recordId: string;
   title: string;
+  sourceId: string;
+  version: number;
+  freshnessState: string;
+  retrievedAt: Date;
   locator: string;
   content: string;
   contentHash: string;
@@ -326,6 +330,10 @@ export class KnowledgeService {
         c."id",
         c."recordId",
         r."title",
+        r."sourceId",
+        r."version",
+        r."freshnessState"::text AS "freshnessState",
+        r."retrievedAt",
         c."locator",
         c."content",
         c."contentHash",
@@ -374,6 +382,10 @@ export class KnowledgeService {
       query,
       results: rows.map((row, index) => ({
         title: row.title,
+        sourceId: row.sourceId,
+        version: row.version,
+        freshnessState: row.freshnessState,
+        retrievedAt: row.retrievedAt,
         excerpt: row.content.slice(0, 500),
         locator: row.locator,
         trustClass: row.trustClass,
