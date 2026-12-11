@@ -29,7 +29,7 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 ## Deliberate limitations
 - This is deterministic triage, not generative AI, live market research, a revenue forecast, or a guarantee of income.
 - No external market data ingestion, CRM integration, customer outreach, pricing recommendation, financial decision, or automated business action.
-- Evidence references are deduplicated by Creator, knowledge record, content hash, and locator; repeated searches reuse the same reference. Existing duplicate rows are consolidated by the migration while preserving opportunity links and carrying over review labels/notes only when the canonical link has no corresponding review metadata.
+- Evidence references are deduplicated by Creator, knowledge record, content hash, and locator; repeated searches reuse the same reference. Existing duplicate rows are consolidated by the migration. Opportunity links are collapsed to one deterministic survivor per Creator/opportunity/canonical evidence reference, including when no canonical link existed, while preserving existing canonical review metadata and carrying forward the earliest non-default label/non-empty note where needed.
 - Evidence-quality labels are manual judgments and do not independently verify truth or source reliability.
 - No dashboard UI.
 - Human review must validate the underlying evidence and all scoring inputs before acting on an opportunity.
@@ -40,5 +40,5 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 
 
 ## Latest verification status
-- CI run `48848467934` passed on commit `428eb1f6451413871fd240e933dc54c0f2b53543` with all verification steps successful.
-- Commit `9f7e000c264d2996f9e93139005ae33d7faebee9` refines migration review-metadata consolidation to be deterministic. It is not covered by that earlier CI run and requires fresh verification.
+- CI run `48848467934` passed on commit `428eb1f6451413871fd240e933dc54c0f2b53543`, before the migration refinements.
+- Migration refinements are committed in `d5a1d0610524a76b9a85721339d271808432934e`; the earlier deterministic-metadata checkpoint is `58396bd779d81a7c229a4f6a62cd59104079d602`. Neither refinement is covered by CI run `48848467934`. A fresh CI run on the final PR head is required.
