@@ -5,6 +5,7 @@ import { AuthError, CreatorAuthService } from '../security/creator-auth-service.
 import { CreatorIntelligenceService } from './creator-intelligence-service.js';
 import { KnowledgeService } from './knowledge-service.js';
 import { KnowledgeResearchAssembler } from './knowledge-research-assembler.js';
+import { ProviderConnectionService } from './provider-connection-service.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -39,6 +40,7 @@ export function createCreatorIntelligenceHandler(
   auth: CreatorAuthService,
   intelligence: CreatorIntelligenceService,
   knowledge?: KnowledgeService,
+  providerConnections?: ProviderConnectionService,
 ) {
   const multidisciplinaryReasoner = new MultidisciplinaryReasoner();
   const researchAssembler = new KnowledgeResearchAssembler();
@@ -208,6 +210,39 @@ export function createCreatorIntelligenceHandler(
         send(res, 200, { ok: true });
         return true;
       }
+
+      if (path === '/creator/integrations/connections' && method === 'GET') {
+        if (!providerConnections) throw new AuthError('Provider connection service unavailable', 503);
+        await auth.requirePermission(identity.creatorId, 'integration', 'read');
+        send(res, 200, { connections: await providerConnections.list(identity.creatorId) });
+        return true;
+      }
+      if (path === '/creator/integrations/connections' && method === 'POST') {
+        if (!providerConnections) throw new AuthError('Provider connection service unavailable', 503);
+        await auth.requirePermission(identity.creatorId, 'integration', 'manage');
+        send(res, 201, { connection: await providerConnections.create(identity.creatorId, await readBody(req)) });
+        return true;
+      }
+      const providerConnection = path.match(/^\\/creator\\/integrations\\/connections\\/([^/]+)$/);
+      if (providerConnection && method === 'PATCH') {
+        if (!providerConnections) throw new AuthError('Provider connection service unavailable', 503);
+        await auth.requirePermission(identity.creatorId, 'integration', 'manage');
+        const body = await readBody(req);
+        if (Object.keys(body).length !== 1 || !['connected', 'paused', 'expired'].includes(String(body.status))) {
+          throw new AuthError('status must be connected, paused, or expired', 400);
+        }
+        send(res, 200, { connection: await providerConnections.transition(
+          identity.creatorId, decodeURIComponent(providerConnection[1]!), body.status as 'connected' | 'paused' | 'expired',
+        ) });
+        return true;
+      }
+      if (providerConnection && method === 'DELETE') {
+        if (!providerConnections) throw new AuthError('Provider connection service unavailable', 503);
+        await auth.requirePermission(identity.creatorId, 'integration', 'manage');
+        send(res, 200, { connection: await providerConnections.revoke(identity.creatorId, decodeURIComponent(providerConnection[1]!)) });
+        return true;
+      }
+
       send(res, 404, { error: 'Creator intelligence route not found' });
       return true;
     } catch (error) {
