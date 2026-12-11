@@ -1,0 +1,164 @@
+import type {
+  DecisionRecord,
+  ExecutionReceipt,
+  IntelligenceBudget,
+  IntelligencePlan,
+  IntentFrame,
+  WorkPackage,
+} from '../types/intelligence.js';
+
+export interface ContractIssue {
+  path: string;
+  message: string;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isNonEmptyString);
+
+const isConfidence = (value: unknown): boolean =>
+  isRecord(value) &&
+  typeof value.value === 'number' &&
+  Number.isFinite(value.value) &&
+  value.value >= 0 &&
+  value.value <= 1 &&
+  ['RULE', 'MODEL', 'HUMAN', 'MIXED'].includes(String(value.basis));
+
+export function validateIntentFrame(value: unknown): ContractIssue[] {
+  const issues: ContractIssue[] = [];
+  if (!isRecord(value)) return [{ path: '$', message: 'Expected an object.' }];
+  for (const key of ['requestId', 'language', 'normalizedRequest'] as const) {
+    if (!isNonEmptyString(value[key])) issues.push({ path: key, message: 'Expected a non-empty string.' });
+  }
+  if (!Array.isArray(value.goals) || value.goals.length === 0) {
+    issues.push({ path: 'goals', message: 'Expected at least one goal.' });
+  } else {
+    value.goals.forEach((goal, index) => {
+      const path = `goals[${index}]`;
+      if (!isRecord(goal)) {
+        issues.push({ path, message: 'Expected an object.' });
+        return;
+      }
+      for (const key of ['id', 'description', 'desiredOutcome'] as const) {
+        if (!isNonEmptyString(goal[key])) issues.push({ path: `${path}.${key}`, message: 'Expected a non-empty string.' });
+      }
+      if (!isConfidence(goal.confidence)) issues.push({ path: `${path}.confidence`, message: 'Expected confidence in [0, 1] with a valid basis.' });
+    });
+  }
+  if (!Array.isArray(value.constraints)) issues.push({ path: 'constraints', message: 'Expected an array.' });
+  if (!Array.isArray(value.entities)) issues.push({ path: 'entities', message: 'Expected an array.' });
+  if (!Array.isArray(value.ambiguities)) issues.push({ path: 'ambiguities', message: 'Expected an array.' });
+  if (!isStringArray(value.riskFlags)) issues.push({ path: 'riskFlags', message: 'Expected an array of non-empty strings.' });
+  return issues;
+}
+
+export function validateDecisionRecord(value: unknown): ContractIssue[] {
+  if (!isRecord(value)) return [{ path: '$', message: 'Expected an object.' }];
+  const issues: ContractIssue[] = [];
+  if (!isNonEmptyString(value.requestId)) issues.push({ path: 'requestId', message: 'Expected a non-empty string.' });
+  if (!['ANSWER', 'CLARIFY', 'PLAN', 'BLOCK', 'HANDOFF'].includes(String(value.disposition))) {
+    issues.push({ path: 'disposition', message: 'Unknown decision disposition.' });
+  }
+  if (!isNonEmptyString(value.summary)) issues.push({ path: 'summary', message: 'Expected a non-empty string.' });
+  for (const key of ['rationale', 'assumptions', 'unknowns', 'evidenceRefs'] as const) {
+    if (!isStringArray(value[key])) issues.push({ path: key, message: 'Expected an array of non-empty strings.' });
+  }
+  if (typeof value.requiresApproval !== 'boolean') issues.push({ path: 'requiresApproval', message: 'Expected a boolean.' });
+  if (!isConfidence(value.confidence)) issues.push({ path: 'confidence', message: 'Expected confidence in [0, 1] with a valid basis.' });
+  return issues;
+}
+
+export function validateWorkPackage(value: unknown): ContractIssue[] {
+  if (!isRecord(value)) return [{ path: '$', message: 'Expected an object.' }];
+  const issues: ContractIssue[] = [];
+  for (const key of ['id', 'objective', 'deliverable', 'requiredPermission'] as const) {
+    if (!isNonEmptyString(value[key])) issues.push({ path: key, message: 'Expected a non-empty string.' });
+  }
+  for (const key of ['inputRefs', 'requiredCapabilities', 'dependsOn', 'acceptanceCriteria', 'expectedEvidence'] as const) {
+    if (!isStringArray(value[key])) issues.push({ path: key, message: 'Expected an array of non-empty strings.' });
+  }
+  if (value.parentId !== undefined && !isNonEmptyString(value.parentId)) issues.push({ path: 'parentId', message: 'Expected a non-empty string when provided.' });
+  if (value.assignedAgentId !== undefined && !isNonEmptyString(value.assignedAgentId)) issues.push({ path: 'assignedAgentId', message: 'Expected a non-empty string when provided.' });
+  if (!['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(String(value.priority))) issues.push({ path: 'priority', message: 'Unknown priority.' });
+  if (!['LOW', 'MODERATE', 'HIGH', 'RESTRICTED'].includes(String(value.riskClass))) issues.push({ path: 'riskClass', message: 'Unknown risk class.' });
+  return issues;
+}
+
+export function validateIntelligencePlan(value: unknown): ContractIssue[] {
+  if (!isRecord(value)) return [{ path: '$', message: 'Expected an object.' }];
+  const issues: ContractIssue[] = [];
+  if (!isNonEmptyString(value.requestId)) issues.push({ path: 'requestId', message: 'Expected a non-empty string.' });
+  if (!Number.isInteger(value.version) || Number(value.version) < 1) issues.push({ path: 'version', message: 'Expected a positive integer.' });
+  if (!isNonEmptyString(value.createdAt) || Number.isNaN(Date.parse(String(value.createdAt)))) {
+    issues.push({ path: 'createdAt', message: 'Expected a valid date-time string.' });
+  }
+  if (!isStringArray(value.rationale)) issues.push({ path: 'rationale', message: 'Expected an array of non-empty strings.' });
+  if (!Array.isArray(value.tasks) || value.tasks.length === 0) {
+    issues.push({ path: 'tasks', message: 'Expected at least one work package.' });
+    return issues;
+  }
+  const ids = new Set<string>();
+  value.tasks.forEach((task, index) => {
+    const taskIssues = validateWorkPackage(task);
+    taskIssues.forEach((issue) => issues.push({ path: `tasks[${index}].${issue.path}`, message: issue.message }));
+    if (isRecord(task) && isNonEmptyString(task.id)) {
+      if (ids.has(task.id)) issues.push({ path: `tasks[${index}].id`, message: 'Duplicate task ID.' });
+      ids.add(task.id);
+    }
+  });
+  value.tasks.forEach((task, index) => {
+    if (!isRecord(task) || !Array.isArray(task.dependsOn)) return;
+    task.dependsOn.forEach((dependency, depIndex) => {
+      if (typeof dependency === 'string' && !value.tasks.some((candidate) => isRecord(candidate) && candidate.id === dependency)) {
+        issues.push({ path: `tasks[${index}].dependsOn[${depIndex}]`, message: 'Dependency does not exist in this plan.' });
+      }
+      if (isRecord(task) && dependency === task.id) {
+        issues.push({ path: `tasks[${index}].dependsOn[${depIndex}]`, message: 'A task cannot depend on itself.' });
+      }
+    });
+  });
+  return issues;
+}
+
+export function validateExecutionReceipt(value: unknown): ContractIssue[] {
+  if (!isRecord(value)) return [{ path: '$', message: 'Expected an object.' }];
+  const issues: ContractIssue[] = [];
+  if (!isNonEmptyString(value.taskId)) issues.push({ path: 'taskId', message: 'Expected a non-empty string.' });
+  if (!['PROPOSED', 'APPROVED', 'QUEUED', 'RUNNING', 'SIMULATED', 'GENERATED', 'TOOL_EXECUTED', 'VERIFIED', 'PARTIAL', 'FAILED', 'BLOCKED', 'CANCELLED'].includes(String(value.state))) {
+    issues.push({ path: 'state', message: 'Unknown work state.' });
+  }
+  if (!['RULE_ENGINE', 'MODEL_PROVIDER', 'TOOL', 'HUMAN'].includes(String(value.executor))) issues.push({ path: 'executor', message: 'Unknown executor.' });
+  for (const key of ['evidenceRefs', 'limitations'] as const) {
+    if (!isStringArray(value[key])) issues.push({ path: key, message: 'Expected an array of non-empty strings.' });
+  }
+  if (value.state === 'SIMULATED' && value.executor !== 'RULE_ENGINE') {
+    issues.push({ path: 'executor', message: 'Simulated work must identify the deterministic rule engine as executor.' });
+  }
+  if (value.state === 'VERIFIED' && (!Array.isArray(value.evidenceRefs) || value.evidenceRefs.length === 0)) {
+    issues.push({ path: 'evidenceRefs', message: 'Verified work requires at least one evidence reference.' });
+  }
+  return issues;
+}
+
+export function validateIntelligenceBudget(value: unknown): ContractIssue[] {
+  if (!isRecord(value)) return [{ path: '$', message: 'Expected an object.' }];
+  const issues: ContractIssue[] = [];
+  const keys: Array<keyof IntelligenceBudget> = [
+    'maxPlanningDepth', 'maxWorkPackages', 'maxConcurrentAgents', 'maxInputTokens',
+    'maxOutputTokens', 'deadlineMs', 'maxRetries', 'maxToolCalls', 'maxContextItems',
+  ];
+  for (const key of keys) {
+    if (!Number.isInteger(value[key]) || Number(value[key]) < 0) {
+      issues.push({ path: key, message: 'Expected a non-negative integer.' });
+    }
+  }
+  for (const key of ['maxPlanningDepth', 'maxWorkPackages', 'maxConcurrentAgents', 'deadlineMs']) {
+    if (Number(value[key]) === 0) issues.push({ path: key, message: 'This limit must be greater than zero.' });
+  }
+  return issues;
+}
