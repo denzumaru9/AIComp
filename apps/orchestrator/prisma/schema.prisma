@@ -551,6 +551,7 @@ model ProviderConnection {
   revokedAt   DateTime?
   createdAt   DateTime                 @default(now())
   updatedAt   DateTime                 @updatedAt
+  approvals   ProviderInvocationApproval[]
 
   @@unique([id, creatorId])
   @@unique([creatorId, providerId, accountLabel])
