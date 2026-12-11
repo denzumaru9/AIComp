@@ -83,9 +83,18 @@ jobs:
 
       - name: Smoke-test orchestrator health endpoint
         run: |
+          set -euo pipefail
           pnpm --filter @aicomp/orchestrator start > /tmp/aicomp-orchestrator.log 2>&1 &
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4000/health; then
+            if response="$(curl --fail --silent http://127.0.0.1:4000/health)"; then
+              node -e '
+                const health = JSON.parse(process.argv[1]);
+                if (health.status !== "ok" || health.adapter !== "mock") {
+                  console.error("Unexpected health response:", health);
+                  process.exit(1);
+                }
+              ' "$response"
+              echo "Orchestrator health check passed in mock mode."
               exit 0
             fi
             sleep 2
