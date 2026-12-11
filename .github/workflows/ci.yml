@@ -16,7 +16,9 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Playwright 1.57.0 does not support Chromium system dependencies on Ubuntu 26.04.
+    # Pin the browser E2E job to a supported, reproducible GitHub-hosted image.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -46,7 +48,8 @@ jobs:
       AICOMP_ADAPTER: mock
       AICOMP_HOOK_SECRET: ci-hook-secret-0123456789abcdef0123456789abcdef
       AICOMP_AUTH_SECRET: ci-auth-secret-0123456789abcdef0123456789
-      AICOMP_ALLOW_PUBLIC_REGISTRATION: 'false'
+      AICOMP_ALLOW_PUBLIC_REGISTRATION: 'true' # Isolated CI-only E2E fixture; never copy to deployment config.
+      AICOMP_CREATOR_BOOTSTRAP_TOKEN: ci-e2e-bootstrap-token-0123456789abcdef0123456789abcdef
       AICOMP_WEB_ORIGIN: http://localhost:3000
       AICOMP_ORCHESTRATOR_PORT: 4000
       NEXT_PUBLIC_ORCHESTRATOR_URL: http://localhost:4000
@@ -107,3 +110,32 @@ jobs:
           done
           cat /tmp/aicomp-orchestrator.log
           exit 1
+
+
+      - name: Install isolated Playwright runtime
+        run: |
+          mkdir -p /tmp/aicomp-e2e
+          npm --prefix /tmp/aicomp-e2e init -y
+          npm --prefix /tmp/aicomp-e2e install --no-audit --no-fund playwright@1.57.0
+          /tmp/aicomp-e2e/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Start dashboard for browser E2E
+        run: |
+          set -euo pipefail
+          pnpm --filter @aicomp/web start > /tmp/aicomp-web.log 2>&1 &
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:3000/ > /dev/null; then
+              echo "Dashboard is ready for browser E2E."
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/aicomp-web.log
+          exit 1
+
+      - name: Run Phase 3 and Phase 4 browser security E2E
+        env:
+          NODE_PATH: /tmp/aicomp-e2e/node_modules
+          E2E_API_URL: http://localhost:4000
+          E2E_WEB_URL: http://localhost:3000
+        run: node apps/web/e2e/security-e2e.cjs
