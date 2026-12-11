@@ -17,6 +17,22 @@ FROM (
 ) ranked
 WHERE "rowNumber" > 1;
 
+-- When both references were attached to the same opportunity, retain the
+-- canonical link and carry over review metadata only where it is not set.
+UPDATE "OpportunityEvidenceReference" canonical_link
+SET
+  "qualityLabel" = CASE
+    WHEN canonical_link."qualityLabel" = 'UNASSESSED' THEN duplicate_link."qualityLabel"
+    ELSE canonical_link."qualityLabel"
+  END,
+  "qualityNote" = COALESCE(canonical_link."qualityNote", duplicate_link."qualityNote")
+FROM "OpportunityEvidenceReference" duplicate_link
+JOIN "EvidenceReferenceDedupMap" mapping
+  ON duplicate_link."evidenceReferenceId" = mapping."duplicateId"
+WHERE canonical_link."creatorId" = duplicate_link."creatorId"
+  AND canonical_link."opportunityId" = duplicate_link."opportunityId"
+  AND canonical_link."evidenceReferenceId" = mapping."canonicalId";
+
 -- Avoid unique (opportunityId, evidenceReferenceId) conflicts when both
 -- duplicate and canonical references were already attached to one opportunity.
 DELETE FROM "OpportunityEvidenceReference" duplicate_link
