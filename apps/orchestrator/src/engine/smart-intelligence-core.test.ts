@@ -5,6 +5,7 @@ import { ReasoningEngine } from './reasoning-engine.js';
 import { AdaptivePlanner } from './adaptive-planner.js';
 import { SmartIntelligenceCore } from './smart-intelligence-core.js';
 import { SmartMockEngine } from './smart-mock-engine.js';
+import { EvaluationEngine } from './evaluation-engine.js';
 
 describe('Smart Intelligence Core v2', () => {
   it('extracts multiple Indonesian goals and preserves explicit constraints', () => {
