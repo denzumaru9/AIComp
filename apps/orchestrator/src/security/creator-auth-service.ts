@@ -135,6 +135,14 @@ export class CreatorAuthService {
     });
   }
 
+  async logoutRefresh(refreshToken: string): Promise<void> {
+    if (!refreshToken || refreshToken.length > 256) return;
+    await this.db.creatorAuthSession.updateMany({
+      where: { refreshTokenHash: hashOpaqueToken(refreshToken), revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
   async authenticate(token: string): Promise<{ creatorId: string; sessionId: string }> {
     const claims = verifyAccessToken(token, this.secret);
     if (!claims) throw new AuthError('Authentication required');
