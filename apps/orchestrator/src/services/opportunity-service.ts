@@ -72,6 +72,35 @@ export class OpportunityService {
     });
   }
 
+  async compare(creatorId: string, ids: string[]) {
+    if (!Array.isArray(ids) || ids.length < 2 || ids.length > 10 ||
+        ids.some((id) => typeof id !== 'string' || !id.trim() || id.length > 100) ||
+        new Set(ids).size !== ids.length) {
+      throw new AuthError('Comparison requires 2 to 10 unique opportunity IDs', 400);
+    }
+    return this.db.$transaction(async (tx) => {
+      const records = await tx.opportunityRecord.findMany({
+        where: { creatorId, id: { in: ids } },
+        take: 10,
+      });
+      if (records.length !== ids.length) throw new AuthError('One or more opportunities were not found', 404);
+      const ranked = [...records].sort((a, b) =>
+        (b.score ?? -1) - (a.score ?? -1) ||
+        new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime() ||
+        a.id.localeCompare(b.id),
+      );
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId,
+          action: 'opportunity.compare',
+          outcome: 'success',
+          metadata: { opportunityIds: [...ids], resultCount: ranked.length },
+        },
+      });
+      return ranked;
+    });
+  }
+
   async get(creatorId: string, id: string) {
     const record = await this.db.opportunityRecord.findFirst({ where: { id, creatorId } });
     if (!record) throw new AuthError('Opportunity not found', 404);
