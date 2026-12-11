@@ -137,5 +137,5 @@ jobs:
         env:
           NODE_PATH: /tmp/aicomp-e2e/node_modules
           E2E_API_URL: http://localhost:4000
-          E2E_WEB_URL: http://127.0.0.1:3000
+          E2E_WEB_URL: http://localhost:3000
         run: node apps/web/e2e/security-e2e.cjs
