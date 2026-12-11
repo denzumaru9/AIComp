@@ -22,18 +22,17 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - The supplied demand count, fit, readiness, and qualitative revenue potential remain inputs that require human substantiation; linked/current/approved provenance does not establish that a claim is true.
 
 ## Verification checkpoint
-- CI run `48845074877` passed on commit `f117e5202d67e2bb2581494e8416edc460682052`. Prisma generation and validation, workspace typecheck, integration migrations, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
-- The human-review annotation and evidence-quality implementation is newer than that passing commit. Its migration, service, HTTP route, and tests require a fresh CI run before this extension can be considered verified.
-- Earlier failure `48844291555` exposed a misplaced test mock; the mock was corrected. The later complete passing run above confirms the evidence-provenance baseline, not the new review extension.
+- CI run `48846215718` passed on exact PR head `c971cba1d9bad2cb3a4e9bb3077b2ba4ce451b97`: Prisma generation and validation, workspace typecheck, integration migrations, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
+- This passing run includes the human-review annotation and evidence-quality implementation. The evidence-deduplication constraint and migration are newer and require a fresh CI run.
 
 ## Deliberate limitations
 - This is deterministic triage, not generative AI, live market research, a revenue forecast, or a guarantee of income.
 - No external market data ingestion, CRM integration, customer outreach, pricing recommendation, financial decision, or automated business action.
-- No automatic evidence ingestion, deduplication, or stale-reference refresh.
+- Evidence references are deduplicated by Creator, knowledge record, content hash, and locator; repeated searches reuse the same reference. Existing duplicate rows are consolidated by the migration while preserving opportunity links.
 - Evidence-quality labels are manual judgments and do not independently verify truth or source reliability.
 - No dashboard UI.
 - Human review must validate the underlying evidence and all scoring inputs before acting on an opportunity.
 
 ## Next targets
-1. Add evidence deduplication and stale-reference refresh handling.
+1. Add explicit stale-reference visibility/refresh handling while retaining historical evidence links.
 2. Integrate external market/customer sources only behind Phase 7 authorization and explicit consent.
