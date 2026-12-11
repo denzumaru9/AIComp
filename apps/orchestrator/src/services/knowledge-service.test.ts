@@ -72,7 +72,7 @@ describe('KnowledgeService Creator boundaries', () => {
       title: 'Notes', content: 'Text', creatorId: 'creator-b',
     }, 'request-002')).rejects.toBeInstanceOf(AuthError);
     await expect(service.createTextRecord('creator-a', {
-      title: 'Notes', content: 'x'.repeat(60_001),
+      title: 'Notes', content: 'x'.repeat(12_001),
     }, 'request-003')).rejects.toBeInstanceOf(AuthError);
     expect(db.knowledgeSource.create).not.toHaveBeenCalled();
   });
