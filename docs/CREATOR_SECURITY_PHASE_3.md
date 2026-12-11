@@ -56,14 +56,13 @@ Passwords must be 12–128 characters. The refresh cookie is HttpOnly and is nev
 
 Existing Session rows receive a nullable creatorId during migration. They are intentionally not assigned to a new creator automatically. A creator cannot access a legacy session unless it is explicitly migrated/assigned through a trusted administrative process. This prevents accidental cross-account exposure.
 
-## Remaining release gates
+## Remaining production release gates
 
-Phase 3 is not production-complete until these items are implemented and tested:
+The Creator Identity & Critical Security implementation is complete for the current private-workspace scope. Before public self-registration or multi-instance production deployment, these additional gates remain:
 
-1. MFA/TOTP setup, challenge, recovery codes, and revocation.
-2. Verified-email workflow and safe account recovery/password reset.
-2. Every future Project/Task API must enforce matching creator ownership on both the resource and linked records; database owner fields alone are not sufficient.
-3. Security tests for two-account isolation, refresh-token replay, CSRF/origin rejection, brute-force throttling, emergency-stop races, and shutdown/restart recovery.
-4. Independent security review and production configuration review.
+1. Add verified-email delivery and ownership verification. Email currently functions as the login identifier only; account recovery relies on one-time offline recovery codes.
+2. Every future Project/Task API must validate matching creator ownership for both the resource and its linked records. Database owner fields alone are not sufficient.
+3. Extend automated security coverage to emergency-stop race conditions, full browser CSRF scenarios, and restore/restart recovery with real Redis and multiple clients.
+4. Complete an independent security review and production configuration review.
 
 The current rate limiter is process-local. Production multi-instance deployments must replace it with a shared store such as Redis and add edge-level abuse protection. The app must run behind HTTPS in production.
