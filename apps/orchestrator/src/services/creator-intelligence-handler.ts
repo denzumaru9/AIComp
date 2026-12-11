@@ -71,7 +71,9 @@ export function createCreatorIntelligenceHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const isRead = method === 'GET';
-      await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
+      if (!path.startsWith('/creator/integrations/')) {
+        await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
+      }
 
       if (path === '/creator/profile' && method === 'GET') {
         send(res, 200, { profile: await intelligence.getProfile(identity.creatorId) });
@@ -223,7 +225,7 @@ export function createCreatorIntelligenceHandler(
         send(res, 201, { connection: await providerConnections.create(identity.creatorId, await readBody(req)) });
         return true;
       }
-      const providerConnection = path.match(/^\\/creator\\/integrations\\/connections\\/([^/]+)$/);
+      const providerConnection = path.match(/^\/creator\/integrations\/connections\/([^/]+)$/);
       if (providerConnection && method === 'PATCH') {
         if (!providerConnections) throw new AuthError('Provider connection service unavailable', 503);
         await auth.requirePermission(identity.creatorId, 'integration', 'manage');
