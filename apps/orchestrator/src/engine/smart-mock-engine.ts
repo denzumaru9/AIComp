@@ -171,7 +171,7 @@ export class SmartMockEngine {
       return this.evaluator.evaluate(workPackage, receipt);
     });
     await emit('cea', 'assistant', {
-      text: `## Laporan CEA — Simulasi\n\n- **Status:** ${aggregated.status}\n- **Kategori:** ${intent.category}\n- **Spesialis:** ${aggregated.selectedAgents.join(', ')}\n- **Work package disimulasikan:** ${aggregated.results.length}\n- **Keputusan:** ${intelligence.decision.summary}\n- **Hasil:** ${aggregated.summary}\n- **Peringatan:** ${aggregated.warnings.join(' ') || 'Tidak ada.'}\n\n**Batasan:** ${aggregated.disclaimer}`,
+      text: `## Laporan CEA — Simulasi\n\n- **Status:** ${aggregated.status}\n- **Kategori:** ${intent.category}\n- **Spesialis:** ${aggregated.selectedAgents.join(', ')}\n- **Work package disimulasikan:** ${aggregated.results.length}\n- **Keputusan:** ${intelligence.decision.summary}\n- **Evaluasi:** ${evaluations.filter((item) => item.outcome === 'INCONCLUSIVE').length} hasil belum dapat diverifikasi.\n- **Hasil:** ${aggregated.summary}\n- **Peringatan:** ${aggregated.warnings.join(' ') || 'Tidak ada.'}\n\n**Batasan:** ${aggregated.disclaimer}`,
     });
     await emit('cea', 'lifecycle', { phase: 'end' });
 
