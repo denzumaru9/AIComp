@@ -12,6 +12,7 @@ describe('SmartMock Engine components', () => {
   it('parses Indonesian intent, goals and constraints deterministically', () => {
     const parsed = new IntentParser().parse('Tolong audit keamanan server dan jangan ubah file');
     expect(parsed.category).toBe('security');
+    expect(new IntentParser().parse('  audit   keamanan  ').normalized).toBe('audit keamanan');
     expect(parsed.goals).toContain('inspect_or_analyze');
     expect(parsed.constraints).toContain('preserve_existing');
   });
@@ -24,6 +25,11 @@ describe('SmartMock Engine components', () => {
     manager.addTurn('session-b', { input: 'b1', category: 'database', selectedAgents: [], outcome: 'SIMULATED', timestamp: 4 });
     expect(manager.get('session-a').turns.map((turn) => turn.input)).toEqual(['a2', 'a3']);
     expect(manager.get('session-b').turns).toHaveLength(1);
+    const snapshot = manager.get('session-a');
+    snapshot.turns[0].selectedAgents.push('tampered');
+    expect(manager.get('session-a').turns[0].selectedAgents).not.toContain('tampered');
+    manager.clear('session-a');
+    expect(manager.get('session-a').turns).toHaveLength(0);
   });
 
   it('indexes the specialist catalogue and routes explicit targets', () => {

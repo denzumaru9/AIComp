@@ -12,10 +12,11 @@ export class RuleEngine {
     const warnings = [...plan.warnings];
     if (!plan.intent.original) return { allowed: false, plan, warnings, reason: 'Instruksi kosong.' };
     if (plan.tasks.length === 0) return { allowed: false, plan, warnings, reason: 'Tidak ada spesialis yang dapat ditugaskan.' };
-    const ids = new Set<string>();
+
+    const byId = new Map<string, (typeof plan.tasks)[number]>();
     for (const task of plan.tasks) {
-      if (ids.has(task.id)) return { allowed: false, plan, warnings, reason: `ID tugas duplikat: ${task.id}` };
-      ids.add(task.id);
+      if (byId.has(task.id)) return { allowed: false, plan, warnings, reason: `ID tugas duplikat: ${task.id}` };
+      byId.set(task.id, task);
       if (!task.assignedAgentId || task.assignedAgentId === 'cea') {
         return { allowed: false, plan, warnings, reason: 'Tugas harus ditugaskan kepada spesialis yang valid.' };
       }
@@ -23,11 +24,30 @@ export class RuleEngine {
         return { allowed: false, plan, warnings, reason: `Tugas tidak boleh bergantung pada dirinya sendiri: ${task.id}` };
       }
     }
+
     for (const task of plan.tasks) {
       for (const dependency of task.dependsOn) {
-        if (!ids.has(dependency)) return { allowed: false, plan, warnings, reason: `Dependensi tidak ditemukan: ${dependency}` };
+        if (!byId.has(dependency)) return { allowed: false, plan, warnings, reason: `Dependensi tidak ditemukan: ${dependency}` };
       }
     }
+
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+    const hasCycle = (taskId: string): boolean => {
+      if (visiting.has(taskId)) return true;
+      if (visited.has(taskId)) return false;
+      visiting.add(taskId);
+      for (const dependency of byId.get(taskId)?.dependsOn ?? []) {
+        if (hasCycle(dependency)) return true;
+      }
+      visiting.delete(taskId);
+      visited.add(taskId);
+      return false;
+    };
+    for (const task of plan.tasks) {
+      if (hasCycle(task.id)) return { allowed: false, plan, warnings, reason: 'Dependensi tugas membentuk siklus.' };
+    }
+
     if (/hapus semua|delete all|format disk|factory reset|kirim uang|transfer dana/i.test(plan.intent.normalized)) {
       warnings.push('Permintaan berpotensi berdampak besar; SmartMock hanya mensimulasikan dan tidak melakukan tindakan.');
     }

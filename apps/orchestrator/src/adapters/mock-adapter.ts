@@ -47,6 +47,7 @@ export class MockAdapter implements GatewayAdapter {
       close: async () => {
         closed = true;
         this.handles.delete(sessionId);
+        this.engine.clearSessionContext(sessionId);
         this.sessions.delete(sessionId);
       },
     };
