@@ -61,6 +61,8 @@ describe.skipIf(!databaseUrlAvailable)('ProviderInvocationApprovalService Postgr
   it('consumes an approval exactly once and audits successful consumption', async () => {
     const connection = await connectedConnection(creatorA);
     const approval = await approvals.create(creatorA, connection.id, capabilityId, requestHash);
+    await expect(approvals.consume(creatorA, connection.id, capabilityId, requestHash, 'x'.repeat(43)))
+      .rejects.toMatchObject({ statusCode: 409 });
     await expect(approvals.consume(creatorA, connection.id, capabilityId, requestHash, approval.approvalToken))
       .resolves.toEqual({ approved: true });
     await expect(approvals.consume(creatorA, connection.id, capabilityId, requestHash, approval.approvalToken))
@@ -115,6 +117,22 @@ describe.skipIf(!databaseUrlAvailable)('ProviderInvocationApprovalService Postgr
     await connections.transition(creatorA, connection.id, 'paused');
     await expect(approvals.consume(creatorA, connection.id, capabilityId, requestHash, pending.approvalToken))
       .rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('rejects approvals after their connection is revoked or expired', async () => {
+    const revokedConnection = await connectedConnection(creatorA);
+    const revokedApproval = await approvals.create(creatorA, revokedConnection.id, capabilityId, requestHash);
+    await connections.revoke(creatorA, revokedConnection.id);
+    await expect(approvals.consume(
+      creatorA, revokedConnection.id, capabilityId, requestHash, revokedApproval.approvalToken,
+    )).rejects.toMatchObject({ statusCode: 404 });
+
+    const expiredConnection = await connectedConnection(creatorA);
+    const expiredApproval = await approvals.create(creatorA, expiredConnection.id, capabilityId, requestHash);
+    await connections.transition(creatorA, expiredConnection.id, 'expired');
+    await expect(approvals.consume(
+      creatorA, expiredConnection.id, capabilityId, requestHash, expiredApproval.approvalToken,
+    )).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it('rejects invalid bindings and expiry windows', async () => {
