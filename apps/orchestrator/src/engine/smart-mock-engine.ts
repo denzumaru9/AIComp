@@ -79,7 +79,11 @@ export class SmartMockEngine {
         `Konteks sesi: ${intelligence.contextSummary.recentTurnCount} instruksi sebelumnya.\n` +
       `Spesialis terpilih: ${intelligence.selectedAgents.join(', ') || 'belum ada'}.\n` +
         `Perspektif multidisiplin: ${intelligence.multidisciplinaryAssessment.perspectives.filter((item) => item.relevant).map((item) => item.perspective).join(', ') || 'belum terdeteksi'}.\n` +
-        `Blind spot: ${intelligence.multidisciplinaryAssessment.blindSpots.join(', ') || 'tidak terdeteksi oleh aturan saat ini'}.\n\n` +
+        `Blind spot: ${intelligence.multidisciplinaryAssessment.blindSpots.join(', ') || 'tidak terdeteksi oleh aturan saat ini'}.\n` +
+        `Asumsi: ${intelligence.multidisciplinaryAssessment.assumptions.join(' ') || 'belum ada asumsi yang dapat dibuat'}.\n` +
+        `Hal yang belum diketahui: ${intelligence.multidisciplinaryAssessment.unknowns.join(' ')}\n` +
+        `Referensi bukti: ${intelligence.multidisciplinaryAssessment.evidenceRefs.join(', ') || 'tidak ada'}.\n` +
+        `Batasan penilaian: ${intelligence.multidisciplinaryAssessment.limitations.join(' ')}\n\n` +
         `Alasan: ${intelligence.decision.rationale.join(' ')}\n\n` +
         `Mode ini memakai aturan deterministik; tidak ada model AI eksternal atau tool yang dijalankan.`,
     });
