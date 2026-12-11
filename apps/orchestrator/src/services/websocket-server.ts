@@ -18,11 +18,24 @@ export class WebSocketServer {
     httpServer: HttpServer,
     private eventBus: EventBus,
   ) {
+    const isProduction = process.env.NODE_ENV === 'production';
+    const allowedOrigins = [
+      ...(isProduction ? [] : ['http://localhost:3000', 'http://localhost:3001', /^https:\/\/[^/]+\.app\.github\.dev$/]),
+      ...(process.env.AICOMP_WEB_ORIGIN ? [process.env.AICOMP_WEB_ORIGIN] : []),
+    ];
+    const isAllowedOrigin = (origin?: string) => !origin
+      || origin === process.env.AICOMP_WEB_ORIGIN
+      || (!isProduction && (origin === 'http://localhost:3000'
+        || origin === 'http://localhost:3001'
+        || /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin)));
+
     this.io = new SocketServer(httpServer, {
       cors: {
-        origin: ['http://localhost:3000', 'http://localhost:3001', /^https:\/\/.*\.app\.github\.dev$/, ...(process.env.AICOMP_WEB_ORIGIN ? [process.env.AICOMP_WEB_ORIGIN] : [])],
+        origin: allowedOrigins,
         methods: ['GET', 'POST'],
       },
+      // Enforce the same origin policy for WebSocket upgrades as well as polling.
+      allowRequest: (req, callback) => callback(null, isAllowedOrigin(req.headers.origin)),
       maxHttpBufferSize: 1024 * 1024,
     });
 
