@@ -38,7 +38,7 @@ describe('ProviderCapabilityRegistry', () => {
       extra: 'not-allowed',
     }).success).toBe(false);
     expect(registry.validateInput('github.repository-metadata.read', {
-      owner: 'x'.repeat(39),
+      owner: 'x'.repeat(40),
       repository: 'repo',
     }).success).toBe(false);
   });
@@ -111,15 +111,21 @@ describe('ProviderCapabilityRegistry', () => {
   it('validates capability output schemas without treating them as execution permission', () => {
     const registry = createDefaultProviderRegistry();
     const capability = registry.getCapability('github.repository-metadata.read')!;
-    expect(capability.outputSchema.safeParse({
+    expect(registry.validateOutput('github.repository-metadata.read', {
       providerId: 'github',
       resourceType: 'repository-metadata',
       trust: 'untrusted-external-data',
     }).success).toBe(true);
-    expect(capability.outputSchema.safeParse({
+    expect(registry.validateOutput('github.repository-metadata.read', {
       providerId: 'github',
       resourceType: 'repository-metadata',
       trust: 'trusted',
+    }).success).toBe(false);
+    expect(registry.validateOutput('github.repository-metadata.read', {
+      providerId: 'github',
+      resourceType: 'repository-metadata',
+      trust: 'untrusted-external-data',
+      extra: 'not-allowed',
     }).success).toBe(false);
   });
 
