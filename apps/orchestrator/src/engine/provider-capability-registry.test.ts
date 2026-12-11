@@ -162,7 +162,7 @@ describe('ProviderCapabilityRegistry', () => {
         inputSchema: z.any(),
         outputSchema: z.string(),
         maxInputBytes: 1,
-        maxOutputBytes: 100,
+        maxOutputBytes: 4,
         timeoutMs: 100,
         maxRetries: 0,
         maxConcurrent: 1,
