@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertWebSocketAccessToken } from './config.js';
+import { assertAuthSecret } from './config.js';
 
 describe('Creator authentication configuration', () => {
   it('requires a stable signing secret of at least 32 characters', () => {
