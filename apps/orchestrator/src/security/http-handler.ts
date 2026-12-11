@@ -112,6 +112,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
             })
           : await auth.login(email, typeof body.password === 'string' ? body.password : '');
         if ('mfaRequired' in result) {
+          setRefreshCookie(res, null);
           send(res, 200, result);
           return true;
         }
@@ -153,6 +154,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
           throw new AuthError('Email, recovery code, and new password are required', 400);
         }
         await auth.recoverAccount(email, body.recoveryCode, body.newPassword);
+        setRefreshCookie(res, null);
         send(res, 200, { ok: true });
         return true;
       }
