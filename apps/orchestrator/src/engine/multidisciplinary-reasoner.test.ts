@@ -36,6 +36,14 @@ describe('MultidisciplinaryReasoner', () => {
     expect(result.unknowns).toContain('Permintaan kosong; tujuan dan konteks belum diketahui.');
   });
 
+  it('does not invent a product specialist for vague or unmatched requests', () => {
+    const result = reasoner.analyze('Tolong bantu saya dengan sesuatu.');
+    expect(result.perspectives.every((item) => !item.relevant)).toBe(true);
+    expect(result.selectedSpecialists).toEqual([]);
+    expect(result.blindSpots).toEqual([]);
+    expect(isKnownSpecialistAssessment(result, knowledge.list())).toBe(true);
+  });
+
   it('reports blind spots when a relevant perspective has no selected specialist within the bound', () => {
     const result = reasoner.analyze('Bangun aplikasi bisnis dengan keamanan, deployment, dan pengujian kualitas.', { maxSpecialists: 1 });
     expect(result.selectedSpecialists).toHaveLength(1);
@@ -52,6 +60,15 @@ describe('MultidisciplinaryReasoner', () => {
       ...result,
       selectedSpecialists: [...result.selectedSpecialists, 'unknown-specialist'],
       blindSpots: [],
+    };
+    expect(isKnownSpecialistAssessment(malformed, knowledge.list())).toBe(false);
+  });
+
+  it('rejects selected specialists that are not assigned to a relevant perspective', () => {
+    const result = reasoner.analyze('Audit keamanan aplikasi');
+    const malformed = {
+      ...result,
+      selectedSpecialists: [...result.selectedSpecialists, 'product-manager'],
     };
     expect(isKnownSpecialistAssessment(malformed, knowledge.list())).toBe(false);
   });
