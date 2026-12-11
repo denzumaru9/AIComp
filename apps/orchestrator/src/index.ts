@@ -5,6 +5,7 @@ import { createCreatorAuthHandler } from './security/http-handler.js';
 import { CreatorIntelligenceService } from './services/creator-intelligence-service.js';
 import { KnowledgeService } from './services/knowledge-service.js';
 import { ProviderConnectionService } from './services/provider-connection-service.js';
+import { OpportunityService } from './services/opportunity-service.js';
 import { createCreatorIntelligenceHandler } from './services/creator-intelligence-handler.js';
 import { loadConfig } from './config.js';
 import { getDb, disconnectDb } from './services/db-service.js';
@@ -43,7 +44,8 @@ async function main() {
   const creatorIntelligence = new CreatorIntelligenceService(db);
   const knowledgeService = new KnowledgeService(db);
   const providerConnectionService = new ProviderConnectionService(db);
-  const creatorIntelligenceHandler = createCreatorIntelligenceHandler(db, authService, creatorIntelligence, knowledgeService, providerConnectionService);
+  const opportunityService = new OpportunityService(db);
+  const creatorIntelligenceHandler = createCreatorIntelligenceHandler(db, authService, creatorIntelligence, knowledgeService, providerConnectionService, opportunityService);
   const hookReceiver = new HookReceiver(eventBus, hookSecret);
   hookReceiver.setDb(db);
   const fileWatcher = new FileWatcher(eventBus);
