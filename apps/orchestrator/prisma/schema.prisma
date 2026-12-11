@@ -506,6 +506,7 @@ model EvidenceReference {
   trustClass  KnowledgeTrustClass
   retrievedAt DateTime        @default(now())
   createdAt   DateTime        @default(now())
+  opportunityLinks OpportunityEvidenceReference[]
 
   @@unique([id, creatorId])
   @@index([creatorId, recordId, retrievedAt])
