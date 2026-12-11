@@ -140,17 +140,20 @@ Phase 4 implements the Creator context and goal foundation only. Opportunity dis
 
 ## Verification snapshot (2026-12-11)
 
-Latest CI run: [#193 — success](https://github.com/denzumaru9/AIComp/actions/runs/48784065066), commit `7572e8fb7d1c5574d8941db2ccdd8e82d4a982c2`.
+Latest full CI: [#200 — success](https://github.com/denzumaru9/AIComp/actions/runs/48785129656), head commit `4953d859c0c550401578c922f347b98c684b15be`.
 
 - Prisma client generation and schema validation: passed.
 - Workspace typecheck: passed.
-- Orchestrator tests: **81 passed across 14 test files**.
+- Orchestrator tests: **87 passed across 14 test files**.
 - Workspace build: passed.
-- All 7 migrations deployed successfully in the CI database, including the Phase 4 migration.
+- All 7 database migrations deployed successfully in the CI database, including Phase 4.
 - Orchestrator health smoke test in Mock mode: passed.
-- Ownership tests cover profile scoping, goal/constraint/preference/memory mutations, guessed cross-Creator IDs, preference composite identity, and Creator-scoped context queries.
+- Creator ownership tests cover profile scoping, goal/constraint/preference/memory mutations, guessed cross-Creator IDs, preference composite identity, and Creator-scoped context queries.
+- HTTP boundary tests cover authenticated Creator derivation, read permission checks, unauthenticated rejection, disallowed Origin rejection, and oversized request rejection.
+- Mutation validation rejects unknown constraint, preference, and memory fields before database access.
+- Credential-like memory filtering checks labeled secrets and common token-shaped values. This is a defensive filter, not a substitute for never submitting secrets to Creator context.
 
-Still not verified: browser-level end-to-end flows for session/auth cookies and CSRF, multi-client Emergency Stop behavior, and independent Phase 3 security review. Phase 4 remains in progress until those checks and the final acceptance walkthrough are complete.
+Still not verified: real-browser end-to-end flows for login/refresh cookies and CSRF, multi-client Emergency Stop behavior, and independent Phase 3 security review. These remain explicit release gates; the current CI has no browser E2E runner. Phase 4 must not be called production-ready until these are independently verified.
 
 ## 10. Relationship to the earlier mistaken PR
 
