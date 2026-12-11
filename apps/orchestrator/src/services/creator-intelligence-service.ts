@@ -1,0 +1,312 @@
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { AuthError } from '../security/creator-auth-service.js';
+
+type JsonObject = Record<string, unknown>;
+const PRIORITY_ORDER: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+const SECRET_KEY = /(password|token|secret|credential|recovery|private.?key|api.?key|card.?number|cvv)/i;
+const SECRET_TEXT = /\b(password|access token|refresh token|recovery code|api key|private key|secret key)\b/i;
+
+function object(value: unknown): JsonObject {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AuthError('Request body must be a JSON object', 400);
+  return value as JsonObject;
+}
+function text(value: unknown, field: string, max = 2000, required = false): string | null {
+  if (value === undefined || value === null || value === '') {
+    if (required) throw new AuthError(`${field} is required`, 400);
+    return null;
+  }
+  if (typeof value !== 'string') throw new AuthError(`${field} must be text`, 400);
+  const result = value.trim();
+  if (result.length > max || (required && !result)) throw new AuthError(`${field} is invalid or too long`, 400);
+  return result || null;
+}
+function json(value: unknown, field: string, maxBytes = 12000): Prisma.InputJsonValue {
+  if (value === undefined || value === null) throw new AuthError(`${field} is required`, 400);
+  const serialized = JSON.stringify(value);
+  if (!serialized || serialized.length > maxBytes) throw new AuthError(`${field} is too large or invalid`, 400);
+  const scan = (item: unknown): void => {
+    if (Array.isArray(item)) return item.forEach(scan);
+    if (item && typeof item === 'object') {
+      for (const [key, child] of Object.entries(item)) {
+        if (SECRET_KEY.test(key)) throw new AuthError('Secret or credential fields cannot be stored in Creator context', 400);
+        scan(child);
+      }
+    }
+  };
+  scan(value);
+  return JSON.parse(serialized) as Prisma.InputJsonValue;
+}
+function provenance(value: unknown): 'EXPLICIT' | 'INFERRED' {
+  if (value === undefined || value === 'EXPLICIT') return 'EXPLICIT';
+  if (value === 'INFERRED') return 'INFERRED';
+  throw new AuthError('provenance must be EXPLICIT or INFERRED', 400);
+}
+function confidence(value: unknown, source: 'EXPLICIT' | 'INFERRED'): number {
+  const n = value === undefined ? (source === 'EXPLICIT' ? 1 : 0.5) : value;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 1) throw new AuthError('confidence must be between 0 and 1', 400);
+  return n;
+}
+function date(value: unknown, field: string): Date | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new AuthError(`${field} must be a valid date`, 400);
+  return new Date(value);
+}
+function safeMemory(content: string): void {
+  if (SECRET_TEXT.test(content)) throw new AuthError('Credential-like information cannot be stored as memory', 400);
+}
+
+export class CreatorIntelligenceService {
+  constructor(private readonly db: PrismaClient) {}
+
+  private async audit(creatorId: string, action: string, recordId?: string) {
+    await this.db.securityAuditLog.create({
+      data: { creatorId, action, outcome: 'success', ...(recordId ? { metadata: { recordId } } : {}) },
+    });
+  }
+
+  async getProfile(creatorId: string) {
+    return this.db.creatorProfile.findUnique({ where: { creatorId } });
+  }
+
+  async updateProfile(creatorId: string, input: unknown) {
+    const body = object(input);
+    const allowed = ['vision', 'mission', 'operatingPrinciples', 'preferredLanguage', 'timezone', 'costPosture', 'autonomyPreference'];
+    for (const key of Object.keys(body)) if (!allowed.includes(key)) throw new AuthError(`Unknown profile field: ${key}`, 400);
+    const data: Prisma.CreatorProfileUncheckedCreateInput = { creatorId };
+    if ('vision' in body) data.vision = text(body.vision, 'vision', 4000);
+    if ('mission' in body) data.mission = text(body.mission, 'mission', 4000);
+    if ('operatingPrinciples' in body) data.operatingPrinciples = body.operatingPrinciples === null ? Prisma.JsonNull : json(body.operatingPrinciples, 'operatingPrinciples');
+    if ('preferredLanguage' in body) data.preferredLanguage = text(body.preferredLanguage, 'preferredLanguage', 16, true)!;
+    if ('timezone' in body) data.timezone = text(body.timezone, 'timezone', 64, true)!;
+    if ('costPosture' in body) {
+      if (!['FREE_FIRST', 'LOW_COST', 'FLEXIBLE'].includes(String(body.costPosture))) throw new AuthError('Invalid costPosture', 400);
+      data.costPosture = String(body.costPosture);
+    }
+    if ('autonomyPreference' in body) {
+      if (!['CREATOR_APPROVAL', 'BOUNDED_AUTONOMY'].includes(String(body.autonomyPreference))) throw new AuthError('Invalid autonomyPreference', 400);
+      data.autonomyPreference = String(body.autonomyPreference);
+    }
+    const { creatorId: _creatorId, ...update } = data;
+    const profile = await this.db.creatorProfile.upsert({
+      where: { creatorId },
+      create: data,
+      update,
+    });
+    await this.audit(creatorId, 'creator_context.profile.update');
+    return profile;
+  }
+
+  async listGoals(creatorId: string) {
+    return this.db.creatorGoal.findMany({ where: { creatorId }, orderBy: [{ status: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }] });
+  }
+
+  async createGoal(creatorId: string, input: unknown) {
+    const body = object(input);
+    const source = provenance(body.provenance);
+    const priority = body.priority ?? 'MEDIUM';
+    const status = body.status ?? 'ACTIVE';
+    if (!['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(String(priority))) throw new AuthError('Invalid goal priority', 400);
+    if (!['ACTIVE', 'PAUSED', 'COMPLETED', 'ARCHIVED'].includes(String(status))) throw new AuthError('Invalid goal status', 400);
+    const goal = await this.db.creatorGoal.create({ data: {
+      creatorId,
+      title: text(body.title, 'title', 160, true)!,
+      description: text(body.description, 'description', 4000),
+      desiredOutcome: text(body.desiredOutcome, 'desiredOutcome', 2000),
+      category: text(body.category ?? 'GENERAL', 'category', 48, true)!,
+      priority: String(priority),
+      status: String(status),
+      targetDate: date(body.targetDate, 'targetDate'),
+      successCriteria: body.successCriteria === undefined ? Prisma.JsonNull : json(body.successCriteria, 'successCriteria'),
+      progressNote: text(body.progressNote, 'progressNote', 2000),
+      sortOrder: typeof body.sortOrder === 'number' && Number.isInteger(body.sortOrder) ? Math.max(-10000, Math.min(10000, body.sortOrder)) : 0,
+    } });
+    await this.audit(creatorId, 'creator_context.goal.create', goal.id);
+    return goal;
+  }
+
+  async updateGoal(creatorId: string, id: string, input: unknown) {
+    const body = object(input);
+    const allowed = ['title', 'description', 'desiredOutcome', 'category', 'priority', 'status', 'targetDate', 'successCriteria', 'progressNote', 'sortOrder'];
+    for (const key of Object.keys(body)) if (!allowed.includes(key)) throw new AuthError(`Unknown goal field: ${key}`, 400);
+    const data: Prisma.CreatorGoalUpdateManyMutationInput = {};
+    if ('title' in body) data.title = text(body.title, 'title', 160, true)!;
+    if ('description' in body) data.description = text(body.description, 'description', 4000);
+    if ('desiredOutcome' in body) data.desiredOutcome = text(body.desiredOutcome, 'desiredOutcome', 2000);
+    if ('category' in body) data.category = text(body.category, 'category', 48, true)!;
+    if ('priority' in body) {
+      if (!['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(String(body.priority))) throw new AuthError('Invalid goal priority', 400);
+      data.priority = String(body.priority);
+    }
+    if ('status' in body) {
+      if (!['ACTIVE', 'PAUSED', 'COMPLETED', 'ARCHIVED'].includes(String(body.status))) throw new AuthError('Invalid goal status', 400);
+      data.status = String(body.status);
+    }
+    if ('targetDate' in body) data.targetDate = date(body.targetDate, 'targetDate');
+    if ('successCriteria' in body) data.successCriteria = body.successCriteria === null ? Prisma.JsonNull : json(body.successCriteria, 'successCriteria');
+    if ('progressNote' in body) data.progressNote = text(body.progressNote, 'progressNote', 2000);
+    if ('sortOrder' in body) {
+      if (typeof body.sortOrder !== 'number' || !Number.isInteger(body.sortOrder)) throw new AuthError('sortOrder must be an integer', 400);
+      data.sortOrder = Math.max(-10000, Math.min(10000, body.sortOrder));
+    }
+    const result = await this.db.creatorGoal.updateMany({ where: { id, creatorId }, data });
+    if (result.count !== 1) throw new AuthError('Goal not found', 404);
+    await this.audit(creatorId, 'creator_context.goal.update', id);
+    return this.db.creatorGoal.findFirst({ where: { id, creatorId } });
+  }
+
+  async deleteGoal(creatorId: string, id: string) {
+    const result = await this.db.creatorGoal.deleteMany({ where: { id, creatorId } });
+    if (result.count !== 1) throw new AuthError('Goal not found', 404);
+    await this.audit(creatorId, 'creator_context.goal.delete', id);
+  }
+
+  async listConstraints(creatorId: string) {
+    return this.db.creatorConstraint.findMany({ where: { creatorId }, orderBy: [{ active: 'desc' }, { createdAt: 'asc' }] });
+  }
+
+  async createConstraint(creatorId: string, input: unknown) {
+    const body = object(input);
+    const source = provenance(body.provenance);
+    const record = await this.db.creatorConstraint.create({ data: {
+      creatorId,
+      category: text(body.category, 'category', 64, true)!,
+      value: json(body.value, 'value'),
+      provenance: source,
+      confidence: confidence(body.confidence, source),
+      active: body.active === undefined ? true : Boolean(body.active),
+    } });
+    await this.audit(creatorId, 'creator_context.constraint.create', record.id);
+    return record;
+  }
+
+  async updateConstraint(creatorId: string, id: string, input: unknown) {
+    const body = object(input);
+    const data: Prisma.CreatorConstraintUpdateManyMutationInput = {};
+    if ('category' in body) data.category = text(body.category, 'category', 64, true)!;
+    if ('value' in body) data.value = json(body.value, 'value');
+    if ('active' in body) {
+      if (typeof body.active !== 'boolean') throw new AuthError('active must be boolean', 400);
+      data.active = body.active;
+    }
+    if ('provenance' in body || 'confidence' in body) {
+      const source = provenance(body.provenance);
+      data.provenance = source;
+      data.confidence = confidence(body.confidence, source);
+    }
+    const result = await this.db.creatorConstraint.updateMany({ where: { id, creatorId }, data });
+    if (result.count !== 1) throw new AuthError('Constraint not found', 404);
+    await this.audit(creatorId, 'creator_context.constraint.update', id);
+    return this.db.creatorConstraint.findFirst({ where: { id, creatorId } });
+  }
+
+  async deleteConstraint(creatorId: string, id: string) {
+    const result = await this.db.creatorConstraint.deleteMany({ where: { id, creatorId } });
+    if (result.count !== 1) throw new AuthError('Constraint not found', 404);
+    await this.audit(creatorId, 'creator_context.constraint.delete', id);
+  }
+
+  async listPreferences(creatorId: string) {
+    return this.db.creatorPreference.findMany({ where: { creatorId }, orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }] });
+  }
+
+  async upsertPreference(creatorId: string, input: unknown) {
+    const body = object(input);
+    const key = text(body.key, 'key', 80, true)!;
+    if (SECRET_KEY.test(key)) throw new AuthError('Credential-like preferences cannot be stored', 400);
+    const source = provenance(body.provenance);
+    const record = await this.db.creatorPreference.upsert({
+      where: { creatorId_key: { creatorId, key } },
+      create: { creatorId, key, value: json(body.value, 'value'), provenance: source, confidence: confidence(body.confidence, source), pinned: body.pinned === true },
+      update: { value: json(body.value, 'value'), provenance: source, confidence: confidence(body.confidence, source), ...(typeof body.pinned === 'boolean' ? { pinned: body.pinned } : {}) },
+    });
+    await this.audit(creatorId, 'creator_context.preference.upsert', record.id);
+    return record;
+  }
+
+  async deletePreference(creatorId: string, id: string) {
+    const result = await this.db.creatorPreference.deleteMany({ where: { id, creatorId } });
+    if (result.count !== 1) throw new AuthError('Preference not found', 404);
+    await this.audit(creatorId, 'creator_context.preference.delete', id);
+  }
+
+  async listMemories(creatorId: string) {
+    return this.db.creatorMemory.findMany({ where: { creatorId, archivedAt: null }, orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }] });
+  }
+
+  async createMemory(creatorId: string, input: unknown) {
+    const body = object(input);
+    const content = text(body.content, 'content', 2000, true)!;
+    safeMemory(content);
+    const source = provenance(body.provenance);
+    const record = await this.db.creatorMemory.create({ data: {
+      creatorId,
+      category: text(body.category, 'category', 64, true)!,
+      content,
+      provenance: source,
+      confidence: confidence(body.confidence, source),
+      pinned: body.pinned === true,
+      expiresAt: date(body.expiresAt, 'expiresAt'),
+    } });
+    await this.audit(creatorId, 'creator_context.memory.create', record.id);
+    return record;
+  }
+
+  async updateMemory(creatorId: string, id: string, input: unknown) {
+    const body = object(input);
+    const data: Prisma.CreatorMemoryUpdateManyMutationInput = {};
+    if ('category' in body) data.category = text(body.category, 'category', 64, true)!;
+    if ('content' in body) {
+      const content = text(body.content, 'content', 2000, true)!;
+      safeMemory(content);
+      data.content = content;
+    }
+    if ('pinned' in body) {
+      if (typeof body.pinned !== 'boolean') throw new AuthError('pinned must be boolean', 400);
+      data.pinned = body.pinned;
+    }
+    if ('expiresAt' in body) data.expiresAt = date(body.expiresAt, 'expiresAt');
+    if ('provenance' in body || 'confidence' in body) {
+      const source = provenance(body.provenance);
+      data.provenance = source;
+      data.confidence = confidence(body.confidence, source);
+    }
+    const result = await this.db.creatorMemory.updateMany({ where: { id, creatorId, archivedAt: null }, data });
+    if (result.count !== 1) throw new AuthError('Memory not found', 404);
+    await this.audit(creatorId, 'creator_context.memory.update', id);
+    return this.db.creatorMemory.findFirst({ where: { id, creatorId } });
+  }
+
+  async deleteMemory(creatorId: string, id: string) {
+    const result = await this.db.creatorMemory.updateMany({ where: { id, creatorId, archivedAt: null }, data: { archivedAt: new Date() } });
+    if (result.count !== 1) throw new AuthError('Memory not found', 404);
+    await this.audit(creatorId, 'creator_context.memory.archive', id);
+  }
+
+  async buildContext(creatorId: string) {
+    const now = new Date();
+    const [profile, goals, constraints, preferences, memories] = await Promise.all([
+      this.db.creatorProfile.findUnique({ where: { creatorId } }),
+      this.db.creatorGoal.findMany({ where: { creatorId, status: 'ACTIVE' }, take: 20 }),
+      this.db.creatorConstraint.findMany({ where: { creatorId, active: true }, take: 30, orderBy: [{ provenance: 'asc' }, { createdAt: 'asc' }] }),
+      this.db.creatorPreference.findMany({ where: { creatorId }, take: 30, orderBy: [{ pinned: 'desc' }, { provenance: 'asc' }, { updatedAt: 'desc' }] }),
+      this.db.creatorMemory.findMany({ where: { creatorId, archivedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, take: 30, orderBy: [{ pinned: 'desc' }, { provenance: 'asc' }, { updatedAt: 'desc' }] }),
+    ]);
+    goals.sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9) || a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime());
+    return {
+      version: 1 as const,
+      creatorId,
+      generatedAt: now.toISOString(),
+      profile: profile ? {
+        vision: profile.vision, mission: profile.mission, operatingPrinciples: profile.operatingPrinciples,
+        preferredLanguage: profile.preferredLanguage, timezone: profile.timezone,
+        costPosture: profile.costPosture, autonomyPreference: profile.autonomyPreference,
+      } : null,
+      activeGoals: goals,
+      activeConstraints: constraints,
+      selectedPreferences: preferences,
+      selectedMemories: memories,
+      precedence: 'EXPLICIT_CREATOR_INSTRUCTIONS_OVERRIDE_INFERRED_CONTEXT' as const,
+      limitations: ['Context is bounded and descriptive; it does not grant permissions or execute actions.', 'Inferred context must not override explicit Creator instructions.'],
+    };
+  }
+}
