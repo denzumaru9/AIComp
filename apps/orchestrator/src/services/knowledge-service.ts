@@ -1,0 +1,254 @@
+import { createHash } from 'node:crypto';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { AuthError } from '../security/creator-auth-service.js';
+
+const MAX_TITLE = 160;
+const MAX_CONTENT_CHARS = 60_000;
+const MAX_QUERY_CHARS = 200;
+const MAX_RESULTS = 10;
+const CHUNK_SIZE = 1_200;
+const CHUNK_OVERLAP = 120;
+
+type SearchRow = {
+  id: string;
+  recordId: string;
+  title: string;
+  locator: string;
+  content: string;
+  contentHash: string;
+  trustClass: string;
+  rank: number;
+};
+
+function bodyObject(input: unknown): Record<string, unknown> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new AuthError('Request body must be a JSON object', 400);
+  }
+  return input as Record<string, unknown>;
+}
+
+function requiredText(value: unknown, field: string, max: number): string {
+  if (typeof value !== 'string') throw new AuthError(`${field} must be text`, 400);
+  const result = value.trim();
+  if (!result || result.length > max) throw new AuthError(`${field} is required or too long`, 400);
+  return result;
+}
+
+function rejectUnknownFields(input: Record<string, unknown>, allowed: readonly string[]): void {
+  for (const key of Object.keys(input)) {
+    if (!allowed.includes(key)) throw new AuthError(`Unknown knowledge field: ${key}`, 400);
+  }
+}
+
+function hash(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function splitText(value: string): string[] {
+  const chunks: string[] = [];
+  let start = 0;
+  while (start < value.length) {
+    let end = Math.min(start + CHUNK_SIZE, value.length);
+    if (end < value.length) {
+      const boundary = value.lastIndexOf(' ', end);
+      if (boundary > start + Math.floor(CHUNK_SIZE * 0.6)) end = boundary;
+    }
+    const chunk = value.slice(start, end).trim();
+    if (chunk) chunks.push(chunk);
+    if (end >= value.length) break;
+    start = Math.max(start + 1, end - CHUNK_OVERLAP);
+  }
+  return chunks;
+}
+
+export class KnowledgeService {
+  constructor(private readonly db: PrismaClient) {}
+
+  async createTextRecord(creatorId: string, input: unknown, idempotencyKey: string) {
+    const body = bodyObject(input);
+    rejectUnknownFields(body, ['title', 'content', 'language']);
+    const title = requiredText(body.title, 'title', MAX_TITLE);
+    const content = requiredText(body.content, 'content', MAX_CONTENT_CHARS);
+    if (content.length > MAX_CONTENT_CHARS) throw new AuthError('content is too large', 413);
+    if (typeof body.language !== 'undefined' && body.language !== null &&
+        (typeof body.language !== 'string' || body.language.length > 16)) {
+      throw new AuthError('language must be at most 16 characters', 400);
+    }
+    const key = requiredText(idempotencyKey, 'Idempotency-Key', 128);
+    if (!/^[A-Za-z0-9._:-]+$/.test(key)) throw new AuthError('Invalid Idempotency-Key', 400);
+
+    const contentHash = hash(content);
+    const pieces = splitText(content);
+    const language = typeof body.language === 'string' ? body.language.trim() || null : null;
+
+    return this.db.$transaction(async (tx) => {
+      const existing = await tx.knowledgeIngestionJob.findUnique({
+        where: { creatorId_idempotencyKey: { creatorId, idempotencyKey: key } },
+        include: { source: { include: { records: { where: { contentHash }, take: 1 } } } },
+      });
+      if (existing) {
+        const existingRecord = existing.source.records[0];
+        if (existingRecord) return { source: existing.source, record: existingRecord, replayed: true };
+        throw new AuthError('Idempotency-Key has already been used for another request', 409);
+      }
+
+      const source = await tx.knowledgeSource.create({
+        data: {
+          creatorId,
+          kind: 'USER_TEXT',
+          displayName: title,
+          trustClass: 'USER_SUPPLIED',
+          policyState: 'APPROVED',
+        },
+      });
+      const record = await tx.knowledgeRecord.create({
+        data: {
+          creatorId,
+          sourceId: source.id,
+          title,
+          contentType: 'text/plain',
+          language,
+          contentHash,
+          version: 1,
+          freshnessState: 'CURRENT',
+          indexedAt: new Date(),
+          chunks: {
+            create: pieces.map((piece, chunkIndex) => ({
+              creatorId,
+              chunkIndex,
+              locator: `text:${chunkIndex}`,
+              content: piece,
+              contentHash: hash(piece),
+            })),
+          },
+        },
+        include: { chunks: { orderBy: { chunkIndex: 'asc' } } },
+      });
+      await tx.knowledgeIngestionJob.create({
+        data: {
+          creatorId,
+          sourceId: source.id,
+          idempotencyKey: key,
+          status: 'INDEXED',
+          attempts: 1,
+          startedAt: new Date(),
+          completedAt: new Date(),
+        },
+      });
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId,
+          action: 'knowledge.record.create',
+          outcome: 'success',
+          metadata: { sourceId: source.id, recordId: record.id, chunkCount: pieces.length },
+        },
+      });
+      return { source, record, replayed: false };
+    });
+  }
+
+  async listRecords(creatorId: string, limit = 20) {
+    const take = Number.isInteger(limit) ? Math.max(1, Math.min(50, limit)) : 20;
+    return this.db.knowledgeRecord.findMany({
+      where: { creatorId, source: { creatorId, policyState: 'APPROVED' } },
+      select: {
+        id: true, sourceId: true, title: true, contentType: true, language: true,
+        contentHash: true, version: true, freshnessState: true, retrievedAt: true,
+        indexedAt: true, _count: { select: { chunks: true } },
+      },
+      orderBy: { retrievedAt: 'desc' },
+      take,
+    });
+  }
+
+  async search(creatorId: string, rawQuery: unknown, rawLimit?: unknown) {
+    const query = requiredText(rawQuery, 'q', MAX_QUERY_CHARS);
+    const limit = rawLimit === undefined ? 5 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RESULTS) {
+      throw new AuthError(`limit must be an integer between 1 and ${MAX_RESULTS}`, 400);
+    }
+
+    const rows = await this.db.$queryRaw<SearchRow[]>\`
+      SELECT
+        c."id",
+        c."recordId",
+        r."title",
+        c."locator",
+        c."content",
+        c."contentHash",
+        s."trustClass"::text AS "trustClass",
+        ts_rank(to_tsvector('simple', c."content"), plainto_tsquery('simple', ${query})) AS "rank"
+      FROM "KnowledgeChunk" c
+      INNER JOIN "KnowledgeRecord" r
+        ON r."id" = c."recordId" AND r."creatorId" = c."creatorId"
+      INNER JOIN "KnowledgeSource" s
+        ON s."id" = r."sourceId" AND s."creatorId" = r."creatorId"
+      WHERE c."creatorId" = ${creatorId}
+        AND s."creatorId" = ${creatorId}
+        AND s."policyState" = 'APPROVED'
+        AND plainto_tsquery('simple', ${query}) @@ to_tsvector('simple', c."content")
+      ORDER BY "rank" DESC, r."retrievedAt" DESC
+      LIMIT ${limit}
+    \`;
+
+    if (!rows.length) return { query, results: [] };
+
+    const references = await this.db.$transaction(async (tx) => {
+      const created = [];
+      for (const row of rows) {
+        const reference = await tx.evidenceReference.create({
+          data: {
+            creatorId,
+            recordId: row.recordId,
+            contentHash: row.contentHash,
+            locator: row.locator,
+            excerpt: row.content.slice(0, 500),
+            trustClass: row.trustClass as Prisma.KnowledgeTrustClass,
+          },
+        });
+        created.push(reference);
+      }
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId,
+          action: 'knowledge.search',
+          outcome: 'success',
+          metadata: { resultCount: rows.length },
+        },
+      });
+      return created;
+    });
+
+    return {
+      query,
+      results: rows.map((row, index) => ({
+        title: row.title,
+        excerpt: row.content.slice(0, 500),
+        locator: row.locator,
+        trustClass: row.trustClass,
+        rank: row.rank,
+        evidenceReference: {
+          id: references[index]!.id,
+          recordId: row.recordId,
+          contentHash: row.contentHash,
+          locator: row.locator,
+        },
+      })),
+    };
+  }
+
+  async deleteRecord(creatorId: string, recordId: string): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      const deleted = await tx.knowledgeRecord.deleteMany({ where: { id: recordId, creatorId } });
+      if (deleted.count !== 1) throw new AuthError('Knowledge record not found', 404);
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId,
+          action: 'knowledge.record.delete',
+          outcome: 'success',
+          metadata: { recordId },
+        },
+      });
+    });
+  }
+}
