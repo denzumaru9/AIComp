@@ -271,6 +271,26 @@ export class CreatorAuthService {
     ]);
   }
 
+  async regenerateAccountRecoveryCodes(creatorId: string, password: string): Promise<string[]> {
+    const creator = await this.db.creator.findUnique({ where: { id: creatorId } });
+    if (!creator || creator.disabledAt || !(await verifyPassword(password, creator.passwordHash))) {
+      throw new AuthError('Password verification failed', 403);
+    }
+    const recoveryCodes = Array.from({ length: 10 }, () => generateRecoveryCode());
+    await this.db.$transaction([
+      this.db.creatorRecoveryCode.deleteMany({ where: { creatorId, purpose: 'ACCOUNT_RECOVERY', usedAt: null } }),
+      this.db.creatorRecoveryCode.createMany({
+        data: recoveryCodes.map((code) => ({
+          creatorId, purpose: 'ACCOUNT_RECOVERY', codeHash: hashOpaqueToken(code),
+        })),
+      }),
+      this.db.securityAuditLog.create({
+        data: { creatorId, action: 'creator.account.recovery_codes.regenerate', outcome: 'success' },
+      }),
+    ]);
+    return recoveryCodes;
+  }
+
   async recoverAccount(emailInput: string, recoveryCodeInput: string, newPassword: string): Promise<void> {
     if (newPassword.length < 12 || newPassword.length > 128) {
       throw new AuthError('New password must contain 12–128 characters', 400);
