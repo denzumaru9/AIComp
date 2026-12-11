@@ -15,8 +15,8 @@ describe('creator intelligence HTTP boundary', () => {
     server = undefined;
   });
 
-  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService) {
-    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service);
+  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any) {
+    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge);
     server = createServer((req, res) => {
       void handler(req, res).then((handled) => {
         if (!handled) { res.writeHead(404); res.end(); }
@@ -95,4 +95,49 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(403);
     expect(auth.authenticate).not.toHaveBeenCalled();
   });
+
+  it('exposes knowledge ingestion only through the authenticated Creator context', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const service = {} as CreatorIntelligenceService;
+    const knowledge = {
+      createTextRecord: vi.fn().mockResolvedValue({ source: { id: 'source-a' }, record: { id: 'record-a' }, replayed: false }),
+    };
+    const base = await start(auth, service, knowledge);
+    const response = await fetch(`${base}/creator/knowledge`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-token',
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'request-123',
+      },
+      body: JSON.stringify({ title: 'Notes', content: 'Creator supplied text', creatorId: 'attacker-id' }),
+    });
+    expect(response.status).toBe(201);
+    expect(knowledge.createTextRecord).toHaveBeenCalledWith(
+      'creator-authenticated',
+      expect.objectContaining({ creatorId: 'attacker-id', title: 'Notes' }),
+      'request-123',
+    );
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
+  });
+
+  it('requires an idempotency key before accepting knowledge ingestion', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const knowledge = { createTextRecord: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, knowledge);
+    const response = await fetch(`${base}/creator/knowledge`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Notes', content: 'Text' }),
+    });
+    expect(response.status).toBe(400);
+    expect(knowledge.createTextRecord).not.toHaveBeenCalled();
+  });
+
 });
