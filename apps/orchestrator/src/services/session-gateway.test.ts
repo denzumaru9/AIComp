@@ -308,7 +308,7 @@ describe('SessionGateway', () => {
     await gateway.stopAll();
   });
 
-  it('serializes creator commands with emergency stop and blocks later messages', async () => {
+  it('keeps Emergency Stop independent of an in-flight provider send and blocks later messages', async () => {
     const db = createDatabase();
     db.session.findFirst.mockResolvedValue({ sessionId: 'owned-session' });
     db.session.findMany.mockResolvedValue([{ sessionId: 'owned-session' }]);
@@ -340,21 +340,50 @@ describe('SessionGateway', () => {
     await Promise.resolve();
     const stopping = gateway.stopCreatorSessions('creator-a');
 
-    expect(close).not.toHaveBeenCalled();
-    finishSend();
-    await sending;
+    // Stop must close the provider even though send() has not settled.
     await stopping;
-
     expect(close).toHaveBeenCalledTimes(1);
     expect(db.session.updateMany).toHaveBeenCalledWith({
       where: { sessionId: 'owned-session' },
       data: { status: 'STOPPED' },
     });
 
+    finishSend();
+    await sending;
     db.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
     await expect(gateway.sendMessage('owned-session', 'After stop', undefined, 'creator-a'))
       .rejects.toThrow('emergency control');
     expect(handle.send).toHaveBeenCalledTimes(1);
+    await gateway.stopAll();
+  });
+
+  it('bounds provider close during Emergency Stop and persists STOPPED first', async () => {
+    vi.useFakeTimers();
+    const db = createDatabase();
+    const close = vi.fn(() => new Promise<void>(() => undefined));
+    const handle = { sessionId: 'hung-close-session', configId: 'cea', send: vi.fn(), close };
+    const adapter = {
+      createSession: vi.fn().mockResolvedValue(handle),
+      listSessions: vi.fn().mockResolvedValue([]),
+      stop: vi.fn(),
+      stopAll: vi.fn().mockResolvedValue(undefined),
+    };
+    const gateway = new SessionGateway(
+      adapter as unknown as import('../adapters/adapter.js').GatewayAdapter,
+      { publish: vi.fn(), publishStatus: vi.fn() } as unknown as EventBus,
+      db as unknown as PrismaClient,
+      60_000,
+    );
+    await gateway.createSession('hung-close', 'Start');
+    const stopping = expect(gateway.stopSession('hung-close-session')).rejects.toThrow('did not close cleanly');
+    await Promise.resolve();
+    expect(db.session.updateMany).toHaveBeenCalledWith({
+      where: { sessionId: 'hung-close-session' },
+      data: { status: 'STOPPED' },
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await stopping;
+    expect(gateway.hasSession('hung-close-session')).toBe(false);
     await gateway.stopAll();
   });
 
