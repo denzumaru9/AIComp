@@ -55,7 +55,12 @@ describe('CreatorIntelligenceService', () => {
       data: expect.objectContaining({ creatorId: 'creator-a', title: 'Build sustainable income', priority: 'HIGH' }),
     }));
     expect(db.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ creatorId: 'creator-a', action: 'creator_context.goal.create', outcome: 'success' }),
+      data: expect.objectContaining({
+        creatorId: 'creator-a',
+        action: 'creator_context.goal.create',
+        outcome: 'success',
+        metadata: { recordId: 'goal-1' },
+      }),
     }));
     expect(db.$transaction).toHaveBeenCalledTimes(1);
   });
