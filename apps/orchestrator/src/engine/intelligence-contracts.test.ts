@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   validateDecisionRecord,
+  validateEvaluationRecord,
+  validateIntelligenceContextReference,
   validateExecutionReceipt,
   validateIntelligenceBudget,
   validateIntelligencePlan,
@@ -114,6 +116,33 @@ describe('Smart Intelligence Core shared contracts', () => {
     expect(validateExecutionReceipt(simulated)).toEqual([]);
     expect(validateExecutionReceipt({ ...simulated, executor: 'MODEL_PROVIDER' }).some((issue) => issue.path === 'executor')).toBe(true);
     expect(validateExecutionReceipt({ ...simulated, state: 'VERIFIED' }).some((issue) => issue.path === 'evidenceRefs')).toBe(true);
+  });
+
+
+
+  it('validates evaluation criteria and requires evidence to be represented explicitly', () => {
+    const evaluation = {
+      taskId: 'task-a',
+      outcome: 'PASS',
+      criteria: [{ criterion: 'API endpoints documented', passed: true, evidenceRefs: ['artifact:api-review'] }],
+      summary: 'All acceptance criteria passed',
+      recommendedNextStep: 'CONTINUE',
+    };
+    expect(validateEvaluationRecord(evaluation)).toEqual([]);
+    expect(validateEvaluationRecord({ ...evaluation, outcome: 'UNKNOWN', criteria: [{ criterion: '', passed: 'yes', evidenceRefs: [] }] }).length).toBeGreaterThan(0);
+  });
+
+  it('validates scoped context references and relevance bounds', () => {
+    const reference = {
+      id: 'context-1',
+      kind: 'DOCUMENT',
+      scope: 'project:aicomp',
+      source: 'docs/architecture.md',
+      relevance: 0.7,
+      createdAt: '2026-12-11T08:00:00.000Z',
+    };
+    expect(validateIntelligenceContextReference(reference)).toEqual([]);
+    expect(validateIntelligenceContextReference({ ...reference, relevance: 2, kind: 'UNKNOWN' }).length).toBeGreaterThan(0);
   });
 
   it('requires positive operational limits and non-negative retry/token budgets', () => {
