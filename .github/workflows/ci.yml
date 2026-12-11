@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest verification for a branch/PR; obsolete queued runs waste runners.
+concurrency:
+  group: aicomp-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
