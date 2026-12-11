@@ -39,7 +39,8 @@ function canonicalize(value: unknown, depth: number): string {
         throw new Error('Invocation input contains an unsupported object property');
       }
     }
-    entries.sort(([a], [b]) => a.localeCompare(b));
+    // Use UTF-16 code-unit ordering so canonical hashes do not depend on runtime locale.
+    entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalize(item, depth + 1)}`).join(',')}}`;
   }
   throw new Error('Invocation input must be JSON-compatible');
