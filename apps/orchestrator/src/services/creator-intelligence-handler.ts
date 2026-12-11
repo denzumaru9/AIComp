@@ -1,8 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { MultidisciplinaryReasoner } from '../engine/multidisciplinary-reasoner.js';
 import type { PrismaClient } from '@prisma/client';
 import { AuthError, CreatorAuthService } from '../security/creator-auth-service.js';
 import { CreatorIntelligenceService } from './creator-intelligence-service.js';
 import { KnowledgeService } from './knowledge-service.js';
+import { KnowledgeResearchAssembler } from './knowledge-research-assembler.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -38,6 +40,8 @@ export function createCreatorIntelligenceHandler(
   intelligence: CreatorIntelligenceService,
   knowledge?: KnowledgeService,
 ) {
+  const multidisciplinaryReasoner = new MultidisciplinaryReasoner();
+  const researchAssembler = new KnowledgeResearchAssembler();
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (!url.pathname.startsWith('/creator/')) return false;
@@ -164,6 +168,18 @@ export function createCreatorIntelligenceHandler(
       if (path === '/creator/knowledge/search' && method === 'GET') {
         if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
         send(res, 200, await knowledge.search(identity.creatorId, url.searchParams.get('q'), url.searchParams.get('limit') ?? undefined));
+        return true;
+      }
+      if (path === '/creator/knowledge/research' && method === 'GET') {
+        if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
+        const search = await knowledge.search(
+          identity.creatorId,
+          url.searchParams.get('q'),
+          url.searchParams.get('limit') ?? undefined,
+        );
+        const assessment = multidisciplinaryReasoner.analyze(search.query);
+        const assembly = researchAssembler.assemble(assessment, search.results);
+        send(res, 200, { query: search.query, ...assembly });
         return true;
       }
       if (path === '/creator/knowledge/sources' && method === 'GET') {
