@@ -17,7 +17,7 @@ import type { PrismaClient } from '@prisma/client';
 async function main() {
   const config = loadConfig();
   const db = getDb();
-  const authService = new CreatorAuthService(db, config.AICOMP_AUTH_SECRET, config.AICOMP_ALLOW_PUBLIC_REGISTRATION === 'true');
+  const authService = new CreatorAuthService(db, config.AICOMP_AUTH_SECRET, config.AICOMP_ALLOW_PUBLIC_REGISTRATION === 'true', config.AICOMP_CREATOR_BOOTSTRAP_TOKEN);
   const hookSecret = process.env.AICOMP_HOOK_SECRET || randomBytes(32).toString('hex');
   process.env.AICOMP_HOOK_SECRET = hookSecret;
   console.log('[AIComp] Starting Session Gateway...');
