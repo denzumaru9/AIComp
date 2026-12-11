@@ -197,6 +197,7 @@ export class SmartMockEngine {
       decisionDisposition: intelligence.decision.disposition,
       decisionSummary: intelligence.decision.summary,
       intelligenceMode: intelligence.mode, requestId: intelligence.requestId, evaluations,
+      multidisciplinaryAssessment: intelligence.multidisciplinaryAssessment,
     };
   }
 
