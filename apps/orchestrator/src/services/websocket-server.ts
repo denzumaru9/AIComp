@@ -128,6 +128,8 @@ export class WebSocketServer {
             socket.to(`session:${sessionId}`).emit('chat:user-message', { ...data, sessionId });
             const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 500);
             socket.emit('event:history', history.filter((event) => event.sessionKey === sessionId));
+          socket.emit('session:history', { sessionId, messages: await this.sessionGateway.getSessionMessages(sessionId) });
+            socket.emit('session:history', { sessionId, messages: await this.sessionGateway.getSessionMessages(sessionId) });
           }
         } catch (err) {
           console.error('[WS] Error routing message:', err);
@@ -175,6 +177,7 @@ export class WebSocketServer {
             socket.emit('session:switched', { sessionId: data.sessionId });
             const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 500);
             socket.emit('event:history', history.filter((event) => event.sessionKey === data.sessionId));
+            socket.emit('session:history', { sessionId: data.sessionId, messages: await this.sessionGateway.getSessionMessages(data.sessionId) });
           } else {
             socket.emit('chat:error', { message: `Session ${data.sessionId} not found` });
           }
