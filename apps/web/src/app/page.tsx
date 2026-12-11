@@ -36,6 +36,7 @@ export default function HomePage() {
   const [mfaBackupCodes, setMfaBackupCodes] = useState<string[]>([]);
   const [mfaDisablePassword, setMfaDisablePassword] = useState('');
   const [mfaDisableCode, setMfaDisableCode] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
 
   const loadAccount = async () => setAccount(await fetchCreatorAccount());
 
@@ -121,6 +122,20 @@ export default function HomePage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Account recovery failed');
     } finally { setSubmitting(false); }
+  };
+
+  const regenerateRecoveryCodes = async (event: FormEvent) => {
+    event.preventDefault();
+    const response = await fetch(`${API_URL}/security/recovery-codes/regenerate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${getAccessToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: recoveryPassword }),
+    });
+    const result = await response.json();
+    if (!response.ok) { setSecurityError(result.error ?? 'Unable to regenerate recovery codes'); return; }
+    setRecoveryCodes(result.recoveryCodes ?? []);
+    setRecoveryPassword('');
+    setSecurityError('');
   };
 
   const startMfaSetup = async (event: FormEvent) => {
@@ -351,6 +366,12 @@ export default function HomePage() {
             <button onClick={() => setMfaBackupCodes([])} className="text-xs text-cyan-300">Saya sudah menyimpannya</button>
           </div>}
         </div>
+        <form onSubmit={(event) => void regenerateRecoveryCodes(event)} className="space-y-2 rounded-xl border border-white/10 p-4">
+          <h3 className="font-semibold">Recovery codes akun</h3>
+          <p className="text-xs text-white/60">Buat ulang kode pemulihan. Kode lama yang belum dipakai akan dibatalkan.</p>
+          <input required type="password" value={recoveryPassword} onChange={(e) => setRecoveryPassword(e.target.value)} placeholder="Konfirmasi password" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2" />
+          <button className="rounded-md border border-cyan-400/40 px-3 py-2 text-sm text-cyan-300">Buat recovery codes baru</button>
+        </form>
         <div className="space-y-2">
           <h3 className="font-semibold">Sesi login aktif</h3>
           {securitySessions.length === 0 ? <p className="text-sm text-white/50">Tidak ada sesi aktif yang ditemukan.</p> : securitySessions.map((session) =>
