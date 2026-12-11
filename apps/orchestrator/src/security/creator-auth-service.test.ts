@@ -12,7 +12,7 @@ function makeDb() {
     createdAt: new Date(),
   };
   const tx = {
-    creator: { create: vi.fn(async ({ data }: any) => ({ ...creator, ...data })) },
+    creator: { count: vi.fn().mockResolvedValue(0), create: vi.fn(async ({ data }: any) => ({ ...creator, ...data })) },
     creatorPermission: { createMany: vi.fn().mockResolvedValue({ count: 6 }) },
     creatorSafetyState: { create: vi.fn().mockResolvedValue({}) },
     creatorRecoveryCode: { createMany: vi.fn().mockResolvedValue({ count: 10 }) },
