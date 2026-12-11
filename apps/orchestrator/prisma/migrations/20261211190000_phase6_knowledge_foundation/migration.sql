@@ -92,6 +92,7 @@ CREATE TABLE "KnowledgeIngestionJob" (
   "creatorId" TEXT NOT NULL,
   "sourceId" TEXT NOT NULL,
   "idempotencyKey" TEXT NOT NULL,
+  "requestHash" TEXT NOT NULL,
   "status" "KnowledgeIngestionStatus" NOT NULL DEFAULT 'ACCEPTED',
   "attempts" INTEGER NOT NULL DEFAULT 0,
   "errorCode" TEXT,
