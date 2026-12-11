@@ -93,4 +93,61 @@ describe('creator auth HTTP origin policy', () => {
     expect(auth.refresh).not.toHaveBeenCalled();
   });
 
+  it('uses the shared Redis counter for authentication throttling', async () => {
+    const counts = new Map<string, number>();
+    const redis = {
+      eval: vi.fn(async (_script: string, _keys: number, key: string) => {
+        const count = (counts.get(key) ?? 0) + 1;
+        counts.set(key, count);
+        return count;
+      }),
+    };
+    const auth = {
+      login: vi.fn().mockResolvedValue({
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        accessTokenExpiresAt: Date.now() + 60_000,
+        creator: { id: 'creator-a', email: 'creator@example.com', displayName: 'Creator', createdAt: new Date() },
+      }),
+    } as unknown as CreatorAuthService;
+    const handler = createCreatorAuthHandler({} as PrismaClient, auth, undefined, redis as never);
+    server = createServer((req, res) => {
+      void handler(req, res).then((handled) => {
+        if (!handled) { res.writeHead(404); res.end(); }
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${address.port}/auth/login`;
+    const request = () => fetch(url, {
+      method: 'POST',
+      headers: { Origin: 'http://localhost:3000', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'creator@example.com', password: 'long-enough-password' }),
+    });
+    for (let i = 0; i < 10; i += 1) expect((await request()).status).toBe(200);
+    expect((await request()).status).toBe(429);
+    expect(redis.eval).toHaveBeenCalled();
+    expect(auth.login).toHaveBeenCalledTimes(10);
+  });
+
+  it('fails closed when the shared Redis rate limiter is unavailable', async () => {
+    const redis = { eval: vi.fn().mockRejectedValue(new Error('Redis unavailable')) };
+    const auth = { login: vi.fn() } as unknown as CreatorAuthService;
+    const handler = createCreatorAuthHandler({} as PrismaClient, auth, undefined, redis as never);
+    server = createServer((req, res) => {
+      void handler(req, res).then((handled) => {
+        if (!handled) { res.writeHead(404); res.end(); }
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+    const response = await fetch(`http://127.0.0.1:${address.port}/auth/login`, {
+      method: 'POST',
+      headers: { Origin: 'http://localhost:3000', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'creator@example.com', password: 'long-enough-password' }),
+    });
+    expect(response.status).toBe(503);
+    expect(auth.login).not.toHaveBeenCalled();
+  });
+
 });
