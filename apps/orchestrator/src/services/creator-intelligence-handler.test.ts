@@ -15,8 +15,8 @@ describe('creator intelligence HTTP boundary', () => {
     server = undefined;
   });
 
-  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any, providerConnections?: any) {
-    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge, providerConnections);
+  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any, providerConnections?: any, opportunities?: any) {
+    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge, providerConnections, opportunities);
     server = createServer((req, res) => {
       void handler(req, res).then((handled) => {
         if (!handled) { res.writeHead(404); res.end(); }
@@ -352,6 +352,25 @@ describe('creator intelligence HTTP boundary', () => {
     });
     expect(extraField.status).toBe(400);
     expect(providerConnections.transition).not.toHaveBeenCalled();
+  });
+
+
+  it('exposes Creator-scoped read-only opportunity comparison', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const opportunities = {
+      compare: vi.fn().mockResolvedValue([{ id: 'opp-a', score: 90 }, { id: 'opp-b', score: 70 }]),
+    };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, opportunities);
+    const response = await fetch(`${base}/creator/opportunities/compare?ids=opp-a,opp-b`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ opportunities: [{ id: 'opp-a', score: 90 }, { id: 'opp-b', score: 70 }] });
+    expect(opportunities.compare).toHaveBeenCalledWith('creator-authenticated', ['opp-a', 'opp-b']);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'read');
   });
 
 });
