@@ -86,6 +86,7 @@ export class KnowledgeService {
     const contentHash = hash(content);
     const pieces = splitText(content);
     const language = typeof body.language === 'string' ? body.language.trim() || null : null;
+    const requestHash = hash(JSON.stringify({ title, content, language }));
 
     return this.db.$transaction(async (tx) => {
       const existing = await tx.knowledgeIngestionJob.findUnique({
@@ -94,7 +95,9 @@ export class KnowledgeService {
       });
       if (existing) {
         const existingRecord = existing.source.records[0];
-        if (existingRecord) return { source: existing.source, record: existingRecord, replayed: true };
+        if (existing.requestHash === requestHash && existingRecord) {
+          return { source: existing.source, record: existingRecord, replayed: true };
+        }
         throw new AuthError('Idempotency-Key has already been used for another request', 409);
       }
 
@@ -135,6 +138,7 @@ export class KnowledgeService {
           creator: { connect: { id: creatorId } },
           source: { connect: { id_creatorId: { id: source.id, creatorId } } },
           idempotencyKey: key,
+          requestHash,
           status: 'INDEXED',
           attempts: 1,
           startedAt: new Date(),
