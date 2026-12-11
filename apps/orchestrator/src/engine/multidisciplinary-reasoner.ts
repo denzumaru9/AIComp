@@ -131,11 +131,47 @@ export class MultidisciplinaryReasoner {
   }
 }
 
+export function validateMultidisciplinaryAssessment(
+  assessment: MultidisciplinaryAssessment,
+  knowledge: SpecialistKnowledge[],
+): string[] {
+  const issues: string[] = [];
+  const known = new Set(knowledge.map((item) => item.id));
+  const allowed = new Set<ReasoningPerspective>(['PRODUCT', 'ENGINEERING', 'SECURITY', 'OPERATIONS', 'QUALITY']);
+  const perspectiveIds = assessment.perspectives.map((item) => item.perspective);
+  if (assessment.mode !== 'DETERMINISTIC_HEURISTIC') issues.push('mode must identify deterministic heuristic output.');
+  if (assessment.selectedSpecialists.length > 8) issues.push('selectedSpecialists exceeds the hard limit of 8.');
+  if (new Set(assessment.selectedSpecialists).size !== assessment.selectedSpecialists.length) issues.push('selectedSpecialists contains duplicates.');
+  if (assessment.selectedSpecialists.some((id) => !known.has(id) || id === 'cea')) issues.push('selectedSpecialists contains an unknown or non-specialist ID.');
+  if (perspectiveIds.length !== allowed.size || new Set(perspectiveIds).size !== allowed.size ||
+      perspectiveIds.some((id) => !allowed.has(id))) {
+    issues.push('perspectives must contain each supported perspective exactly once.');
+  }
+  const selected = new Set(assessment.selectedSpecialists);
+  for (const item of assessment.perspectives) {
+    if (item.specialistIds.some((id) => !known.has(id) || id === 'cea')) {
+      issues.push(`perspective ${item.perspective} contains an unknown or non-specialist ID.`);
+    }
+    if (item.specialistIds.some((id) => !selected.has(id))) {
+      issues.push(`perspective ${item.perspective} references a specialist not in selectedSpecialists.`);
+    }
+    if (!item.relevant && item.specialistIds.length > 0) {
+      issues.push(`irrelevant perspective ${item.perspective} cannot assign specialists.`);
+    }
+  }
+  const expectedBlindSpots = assessment.perspectives
+    .filter((item) => item.relevant && item.specialistIds.length === 0)
+    .map((item) => item.perspective);
+  if (JSON.stringify(assessment.blindSpots) !== JSON.stringify(expectedBlindSpots)) {
+    issues.push('blindSpots does not match relevant perspectives without selected specialists.');
+  }
+  if (new Set(assessment.evidenceRefs).size !== assessment.evidenceRefs.length) issues.push('evidenceRefs contains duplicates.');
+  return issues;
+}
+
 export function isKnownSpecialistAssessment(
   assessment: MultidisciplinaryAssessment,
   knowledge: SpecialistKnowledge[],
 ): boolean {
-  const known = new Set(knowledge.map((item) => item.id));
-  return assessment.selectedSpecialists.every((id) => known.has(id)) &&
-    assessment.perspectives.every((item) => item.specialistIds.every((id) => known.has(id)));
+  return validateMultidisciplinaryAssessment(assessment, knowledge).length === 0;
 }
