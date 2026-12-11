@@ -16,6 +16,7 @@ export default function HomePage() {
   const [account, setAccount] = useState<AccountState | null>(null);
   const [mode, setMode] = useState<'login' | 'register' | 'recover'>('login');
   const [displayName, setDisplayName] = useState('');
+  const [bootstrapToken, setBootstrapToken] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [resumePassword, setResumePassword] = useState('');
@@ -71,14 +72,14 @@ export default function HomePage() {
       const response = await fetch(`${API_URL}/auth/${mode === 'register' ? 'register' : 'login'}`, {
         method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, ...(mode === 'register' ? { displayName } : {}) }),
+        body: JSON.stringify({ email, password, ...(mode === 'register' ? { displayName, bootstrapToken } : {}) }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Authentication failed');
       if (result.mfaRequired) { setMfaChallengeToken(result.challengeToken); setPassword(''); return; }
       setAccessToken(result.accessToken);
       if (Array.isArray(result.recoveryCodes)) setRecoveryCodes(result.recoveryCodes);
-      if (mode === 'register') setRegistrationOpen(false);
+      if (mode === 'register') { setRegistrationOpen(false); setBootstrapToken(''); }
       await loadAccount();
       setPassword('');
     } catch (err) {
@@ -289,6 +290,10 @@ export default function HomePage() {
           <h1 className="mt-2 text-3xl font-bold">{mode === 'register' ? 'Buat akun kreator' : 'Masuk ke AIComp'}</h1>
           <p className="mt-2 text-sm text-white/60">Akun kreator adalah identitas dan pusat kendali pribadi JARVIS.</p>
         </div>
+        {mode === 'register' && <label className="block space-y-2 text-sm">Token bootstrap kreator
+          <input required type="password" autoComplete="off" value={bootstrapToken} onChange={(e) => setBootstrapToken(e.target.value)} className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-3" />
+          <span className="text-xs text-white/50">Token rahasia yang disiapkan administrator di konfigurasi server.</span>
+        </label>}
         {mode === 'register' && <label className="block space-y-2 text-sm">Nama kreator
           <input required minLength={2} maxLength={80} value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-3" />
         </label>}
