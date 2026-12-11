@@ -148,8 +148,10 @@ export class CreatorAuthService {
     }
 
     const creator = challenge.creator;
+    const encryptedSecret = creator.totpSecretEncrypted;
+    if (!encryptedSecret) throw new AuthError('MFA secret is unavailable');
     const code = codeInput.trim().toUpperCase();
-    const secret = decryptTotpSecret(creator.totpSecretEncrypted, this.secret);
+    const secret = decryptTotpSecret(encryptedSecret, this.secret);
     const step = verifyTotpCode(secret, code, Date.now(), creator.lastTotpStep ?? -1);
     let verified = false;
 
