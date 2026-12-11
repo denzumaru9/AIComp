@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Initial Creator-scoped text ingestion/search/list/delete slice implemented; CI passed on commit `54f84d8`. Follow-up hardening and remaining acceptance work are in progress.  
+**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, and Phase 5 evidence assembly implemented. Latest fully passing CI is commit `d8d94c5`; later conflict-boundary documentation changes are awaiting CI.  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
@@ -102,27 +102,27 @@ All contracts are proposals until validated against the existing Prisma schema, 
 ## 8. Implementation workstreams
 
 1. [x] Audit existing Prisma models, storage abstractions, audit events, and Creator-scoped service patterns.
-2. [x] Add the initial Creator-scoped Prisma schema and PostgreSQL migration; runtime validation and migration tests remain pending.
-3. Implement source and knowledge-record contracts plus validators.
-4. Implement deterministic normalization and chunking for a small supported set of text formats.
-5. Implement Creator-scoped lexical retrieval and evidence references.
-6. Add source freshness, content-hash deduplication, and safe version supersession.
-7. Integrate evidence-aware research assembly with Phase 5 outputs without exposing hidden reasoning.
-8. Add security, isolation, deletion, failure-recovery, and resource-bound tests.
-9. Document operational limits, retention, and acceptance evidence.
+2. [x] Add the Creator-scoped Prisma schema and PostgreSQL migration; Prisma validation and database migration deployment pass in CI.
+3. [x] Implement source and knowledge-record contracts plus strict input validators.
+4. [x] Implement deterministic normalization and bounded overlapping chunking for plain text.
+5. [x] Implement Creator-scoped lexical retrieval and evidence references.
+6. [x] Add stable source keys, content-hash deduplication, version supersession, and freshness metadata.
+7. [x] Integrate evidence-aware research assembly with Phase 5 deterministic assessments without exposing hidden reasoning.
+8. [x] Add Creator isolation, source/record deletion, concurrent idempotency recovery, input-bound, and retrieval-bound tests.
+9. [x] Document operational limits, retention, and acceptance evidence.
 
 ## 9. Acceptance criteria
 
-- [ ] Every knowledge object and query is Creator-scoped; cross-Creator reads are rejected and tested.
-- [ ] Source authorization and policy state are checked before ingestion.
-- [ ] Ingestion is bounded, idempotent, auditable, and safely retryable.
-- [ ] Content is stored and treated as untrusted data, not executable instructions.
-- [ ] Provenance, content hash, retrieval time, freshness, and stable evidence locators are preserved.
-- [ ] Retrieval returns bounded evidence references and a clear no-evidence result when appropriate.
+- [x] Every knowledge object and query is Creator-scoped; cross-Creator reads and writes are tested.
+- [x] Stable source identity and policy state are checked before ingestion; source policy can be paused or revoked.
+- [x] Ingestion is bounded, payload-fingerprinted, idempotent, auditable, and recovers concurrent uniqueness races.
+- [x] Content is stored as untrusted text and is never executed as instructions, scripts, or macros.
+- [x] Provenance, content hash, retrieval time, version, freshness, and stable evidence locators are preserved.
+- [x] Retrieval returns bounded evidence references and a clear no-evidence result.
 - [ ] Stale, conflicting, and unknown-freshness evidence is explicitly represented.
-- [ ] Deletion/retention covers source content, normalized content, chunks, indexes, caches, and derived references.
-- [ ] No arbitrary URL fetch, unrestricted crawling, shell, browser automation, or external side effect is introduced.
-- [ ] Unit, integration, security-isolation, migration, and failure-recovery tests pass in CI.
+- [x] Source deletion cascades through records, normalized chunks, lexical index rows, evidence references, and ingestion jobs; no separate content cache is introduced.
+- [x] No arbitrary URL fetch, unrestricted crawling, shell, browser automation, or external side effect is introduced.
+- [x] Unit, PostgreSQL integration, Creator-isolation, migration, and concurrent idempotency-recovery tests pass in CI.
 - [ ] Independent security review is completed before merge or production use.
 
 ## 10. Exit gates
@@ -162,18 +162,30 @@ These decisions are implementation constraints, not a production approval. Indep
 
 ## 13. First runtime implementation slice
 
-The first runtime slice now provides:
+The implemented runtime now provides:
 
-- `KnowledgeService.createTextRecord`: bounded plain-text input, strict field allowlist, SHA-256 content identity, deterministic overlapping chunks, Creator-scoped source/record/chunk/job writes, idempotency key handling, and transactional audit event.
-- `KnowledgeService.listRecords`: bounded Creator-scoped record listing with an audit event, including empty listings.
-- `KnowledgeService.search`: parameterized PostgreSQL full-text search constrained to the authenticated Creator and approved sources, with a maximum of 10 results, persisted evidence references, and an audit event even when no matches are found. Query text is not written to audit metadata; only its SHA-256 digest is recorded.
-- `KnowledgeService.deleteRecord`: Creator-qualified deletion with transactional audit event; database cascades remove dependent chunks and evidence.
-- Authenticated routes under `/creator/knowledge` for create, list, search, and record deletion. They reuse the existing `creator_context` read/manage permission boundary and authenticated identity.
-- Unit tests cover input allowlisting, content bounds, credential-like content rejection, idempotent replay/conflict, Creator-scoped search/evidence, empty-search and listing audit events, and cross-Creator deletion rejection.
+- `KnowledgeService.createTextRecord`: bounded plain-text input, strict field allowlist, SHA-256 content identity, deterministic overlapping chunks, Creator-scoped writes, payload-fingerprinted idempotency, concurrent unique-conflict recovery, and transactional audit events.
+- Optional stable `sourceKey` identity: identical content under the same Creator/source is deduplicated; changed content increments the source version and marks the previous current record as `SUPERSEDED`.
+- Source policy controls: Creator-scoped source listing, `APPROVED`/`PAUSED`/`REVOKED` policy changes, and source deletion with transactional audit events and database cascades.
+- `KnowledgeService.listRecords` and `search`: bounded Creator-scoped listing and parameterized PostgreSQL full-text retrieval. Search returns version, freshness, trust class, stable locator, content hash, and persisted evidence references; empty searches are audited without storing the raw query.
+- Record and source deletion are Creator-qualified; source deletion cascades through records, chunks, evidence references, and ingestion jobs.
+- `KnowledgeResearchAssembler`: validates the Phase 5 deterministic multidisciplinary assessment and combines it with bounded Creator-owned evidence. It returns evidence IDs, unknowns, stale/unverified/version warnings, and limitations without generating conclusions or claiming specialist execution.
+- Authenticated routes under `/creator/knowledge` for create, list, search, research assembly, source listing/policy/deletion, and record deletion. Routes reuse the existing `creator_context` read/manage permission boundary and verified Creator identity.
+- Tests cover input bounds, credential-like text rejection, payload idempotency and concurrent recovery, source deduplication/versioning/policy, Creator isolation, cascade deletion, freshness metadata, no-evidence output, and Phase 5 research assembly.
 
 ### Deliberate limitations
 
-- Only user-submitted plain text is accepted. No URL fetching, uploaded-file parsing, HTML/PDF/office parsing, browser, shell, external connector, or autonomous ingestion is enabled.
-- Search uses PostgreSQL's `simple` text configuration and is lexical, not semantic. It does not claim generative reasoning.
-- Evidence references are scoped to the Creator and preserve content hash, locator, and trust class.
+- Only user-submitted plain text is accepted. No arbitrary URL fetching, uploaded-file parsing, HTML/PDF/office parsing, browser, shell, external connector, or autonomous ingestion is enabled.
+- Search uses PostgreSQL's `simple` text configuration and is lexical, not semantic.
+- External-source freshness refresh and semantic contradiction detection are not implemented. Research output explicitly sets `conflictAssessment: NOT_ASSESSED`; multiple versions of one source are not treated as independent corroboration.
+- The Phase 5 assessment is deterministic planning metadata; selected specialists are not executed by this research assembler.
 - These endpoints are not a production-readiness claim; independent security review and Phase 3–4 gates remain required.
+
+
+## 14. Remaining acceptance and release gates
+
+- [ ] Add explicit semantic conflict analysis only when a separately validated method and provenance policy are available; until then the API states `NOT_ASSESSED`.
+- [ ] Complete independent human security review of Phase 3–4 ownership/authentication dependencies and the Phase 6 storage, retention, and retrieval boundary before merge or production use.
+- [x] Keep external URL, uploaded-document, and connected-source ingestion disabled in this phase; those require separate allowlist, SSRF, parser-isolation, authorization, and freshness designs.
+- [x] Keep production deployment disabled; CI success is implementation evidence, not security approval or production readiness.
+
