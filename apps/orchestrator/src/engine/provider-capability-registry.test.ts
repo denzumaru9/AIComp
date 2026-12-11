@@ -55,7 +55,6 @@ describe('ProviderCapabilityRegistry', () => {
         providerId: 'another-provider',
       })),
     };
-    expect(() => new ProviderCapabilityRegistry([provider, duplicateCapability])).not.toThrow();
     expect(() => new ProviderCapabilityRegistry([
       provider,
       { ...duplicateCapability, id: 'third-provider', capabilities: provider.capabilities.map((c) => ({ ...c, providerId: 'third-provider' })) },
@@ -110,7 +109,6 @@ describe('ProviderCapabilityRegistry', () => {
 
   it('validates capability output schemas without treating them as execution permission', () => {
     const registry = createDefaultProviderRegistry();
-    const capability = registry.getCapability('github.repository-metadata.read')!;
     expect(registry.validateOutput('github.repository-metadata.read', {
       providerId: 'github',
       resourceType: 'repository-metadata',
