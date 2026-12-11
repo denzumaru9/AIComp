@@ -38,6 +38,7 @@ model Creator {
   knowledgeRecords KnowledgeRecord[]
   knowledgeChunks KnowledgeChunk[]
   opportunities OpportunityRecord[]
+  opportunityEvidenceReferences OpportunityEvidenceReference[]
   evidenceReferences EvidenceReference[]
   ingestionJobs KnowledgeIngestionJob[]
   createdAt      DateTime             @default(now())
@@ -596,10 +597,26 @@ model OpportunityRecord {
   confidence         String
   components         Json?
   limitations        String[]
+  evidenceReferences OpportunityEvidenceReference[]
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@unique([id, creatorId])
   @@index([creatorId, status, updatedAt])
   @@index([creatorId, score, updatedAt])
+}
+
+
+model OpportunityEvidenceReference {
+  id                  String             @id @default(cuid())
+  creatorId           String
+  opportunityId       String
+  evidenceReferenceId String
+  creator             Creator            @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  opportunity         OpportunityRecord  @relation(fields: [opportunityId, creatorId], references: [id, creatorId], onDelete: Cascade)
+  evidenceReference   EvidenceReference  @relation(fields: [evidenceReferenceId, creatorId], references: [id, creatorId], onDelete: Cascade)
+  createdAt           DateTime           @default(now())
+
+  @@unique([opportunityId, evidenceReferenceId])
+  @@index([creatorId, evidenceReferenceId])
 }
