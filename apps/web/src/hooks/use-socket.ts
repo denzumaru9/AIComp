@@ -7,6 +7,7 @@ import type { AgentEvent, AgentStatus } from '@aicomp/shared';
 import { AGENT_ROLE_MAP } from '@aicomp/shared';
 import type { ActiveCollaboration } from '@/store/agent-store';
 import { extractShortResponse } from '@/lib/voice-utils';
+import { getAccessToken, registerTokenRefreshHandler } from '@/lib/auth-client';
 
 const ORCHESTRATOR_URL = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:4000';
 
@@ -34,13 +35,14 @@ export function useSocket() {
 
     const socket = io(ORCHESTRATOR_URL, {
       transports: ['websocket'],
-      auth: { token: process.env.NEXT_PUBLIC_AICOMP_ACCESS_TOKEN ?? '' },
+      auth: (callback) => callback({ token: getAccessToken() }),
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionAttempts: Infinity,
     });
 
     socketRef.current = socket;
+    registerTokenRefreshHandler(() => { socket.disconnect(); socket.connect(); });
 
     socket.on('connect', () => {
       console.log('[WS] Connected to orchestrator');
@@ -207,6 +209,7 @@ export function useSocket() {
     });
 
     return () => {
+      registerTokenRefreshHandler(null);
       socket.disconnect();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
