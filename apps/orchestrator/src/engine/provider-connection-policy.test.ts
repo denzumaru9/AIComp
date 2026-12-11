@@ -81,7 +81,25 @@ describe('evaluateProviderInvocation', () => {
     })).toEqual({ allowed: false, reason: 'missing_scopes' });
   });
 
-  it('requires fresh human confirmation for write capabilities', () => {
+  it('rejects write capabilities whose metadata omits human confirmation', () => {
+    const { provider, capability } = enabledDefinitions();
+    expect(evaluateProviderInvocation({
+      provider,
+      capability: { ...capability, access: 'write', requiresHumanConfirmation: false },
+      context: baseContext,
+    })).toEqual({ allowed: false, reason: 'unsafe_capability_definition' });
+  });
+
+  it('rejects critical capabilities even if incorrectly marked enabled', () => {
+    const { provider, capability } = enabledDefinitions();
+    expect(evaluateProviderInvocation({
+      provider,
+      capability: { ...capability, risk: 'critical' },
+      context: baseContext,
+    })).toEqual({ allowed: false, reason: 'unsafe_capability_definition' });
+  });
+
+  it('requires explicit human confirmation for write capabilities', () => {
     const { provider, capability } = enabledDefinitions();
     const writeCapability = { ...capability, access: 'write' as const, requiresHumanConfirmation: true };
     expect(evaluateProviderInvocation({ provider, capability: writeCapability, context: baseContext }))
