@@ -1,3 +1,4 @@
+import { AGENT_CONFIGS } from '@aicomp/shared';
 import type { ExecutionPlan } from './task-planner.js';
 
 export interface RuleResult {
@@ -17,8 +18,8 @@ export class RuleEngine {
     for (const task of plan.tasks) {
       if (byId.has(task.id)) return { allowed: false, plan, warnings, reason: `ID tugas duplikat: ${task.id}` };
       byId.set(task.id, task);
-      if (!task.assignedAgentId || task.assignedAgentId === 'cea') {
-        return { allowed: false, plan, warnings, reason: 'Tugas harus ditugaskan kepada spesialis yang valid.' };
+      if (!AGENT_CONFIGS.some((agent) => agent.id === task.assignedAgentId && agent.id !== 'cea')) {
+        return { allowed: false, plan, warnings, reason: `Spesialis tidak dikenal: ${task.assignedAgentId || '(kosong)'}` };
       }
       if (task.dependsOn.includes(task.id)) {
         return { allowed: false, plan, warnings, reason: `Tugas tidak boleh bergantung pada dirinya sendiri: ${task.id}` };

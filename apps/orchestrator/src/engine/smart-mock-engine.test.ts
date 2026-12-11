@@ -68,6 +68,12 @@ describe('SmartMock Engine components', () => {
       ],
     };
     expect(new RuleEngine().validate(invalidDependency).allowed).toBe(false);
+    const unknownAgent = {
+      intent, warnings: [],
+      tasks: [{ id: 'task-1', title: 'A', description: 'A', assignedAgentId: 'unknown-agent',
+        dependsOn: [], priority: 'HIGH' as const, acceptanceCriteria: [] }],
+    };
+    expect(new RuleEngine().validate(unknownAgent).reason).toContain('tidak dikenal');
     expect(new RuleEngine().validate(cyclic).reason).toContain('siklus');
   });
 
