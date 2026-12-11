@@ -142,4 +142,20 @@ describe('CreatorIntelligenceService', () => {
     })).rejects.toBeInstanceOf(AuthError);
     expect(db.creatorGoal.create).not.toHaveBeenCalled();
   });
+  it('rejects credential-like text in profile and goal free-text fields', async () => {
+    const db = createDatabase();
+    const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
+
+    await expect(service.updateProfile('creator-a', {
+      vision: 'My password is not safe to store here',
+    })).rejects.toBeInstanceOf(AuthError);
+    expect(db.creatorProfile.upsert).not.toHaveBeenCalled();
+
+    await expect(service.createGoal('creator-a', {
+      title: 'A normal goal',
+      description: 'Use this API key for the integration',
+    })).rejects.toBeInstanceOf(AuthError);
+    expect(db.creatorGoal.create).not.toHaveBeenCalled();
+  });
+
 });
