@@ -15,6 +15,7 @@ function makeDb() {
     creator: { create: vi.fn(async ({ data }: any) => ({ ...creator, ...data })) },
     creatorPermission: { createMany: vi.fn().mockResolvedValue({ count: 6 }) },
     creatorSafetyState: { create: vi.fn().mockResolvedValue({}) },
+    creatorRecoveryCode: { createMany: vi.fn().mockResolvedValue({ count: 10 }) },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
   const db = {
@@ -28,6 +29,7 @@ function makeDb() {
     },
     creatorPermission: { findUnique: vi.fn(async (): Promise<{ granted: boolean } | null> => ({ granted: true })), upsert: vi.fn().mockResolvedValue({}) },
     creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
+    creatorRecoveryCode: { findFirst: vi.fn().mockResolvedValue(null), updateMany: vi.fn().mockResolvedValue({ count: 1 }), deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
   return { db, tx, creator };
