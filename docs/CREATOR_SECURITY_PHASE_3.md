@@ -15,7 +15,7 @@ Creator Security is the P0 system invariant. All creator-scoped work must authen
 - In-memory login/register attempt throttling.
 - Creator permissions with default-deny checks for ungranted permissions.
 - Creator security audit records that deliberately omit passwords and tokens.
-- Creator emergency-stop state; active sessions owned by the creator are stopped when the control is activated.
+- Creator emergency-stop state; active sessions owned by the creator are stopped when the control is activated. Emergency Stop bypasses provider-send queues, persists STOPPED before shutdown, and bounds provider close attempts to five seconds.
 - Creator-facing permission controls and active-session revocation.
 - Optional TOTP MFA with encrypted authenticator secrets, replay-resistant time-step validation, one-time MFA backup codes, and password re-verification to disable MFA.
 - Ten one-time account recovery codes at registration, hashed at rest, with authenticated rotation and password recovery that revokes every existing session.
@@ -62,7 +62,7 @@ The Creator Identity & Critical Security implementation is complete for the curr
 
 1. Add verified-email delivery and ownership verification. Email currently functions as the login identifier only; account recovery relies on one-time offline recovery codes.
 2. Every future Project/Task API must validate matching creator ownership for both the resource and its linked records. Database owner fields alone are not sufficient.
-3. Extend automated security coverage to emergency-stop race conditions, full browser CSRF scenarios, and restore/restart recovery with real Redis and multiple clients.
+3. Extend automated security coverage to full browser CSRF scenarios and restore/restart recovery with real Redis and multiple clients. Provider-hang Emergency Stop regression coverage is now included; verify it again in CI.
 4. Complete an independent security review and production configuration review.
 
 The current rate limiter is process-local. Production multi-instance deployments must replace it with a shared store such as Redis and add edge-level abuse protection. The app must run behind HTTPS in production.
