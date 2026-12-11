@@ -58,6 +58,22 @@ describe('Smart Intelligence Core v2', () => {
     expect(validateIntelligencePlan(plan)).toEqual([]);
   });
 
+  it('preserves all detected goals when the budget has no room for an extra QA package', () => {
+    const frame = new IntentIntelligence().analyze(
+      'Audit database dan buat laporan hasil audit.',
+      { requestId: 'req-budget-two' },
+    );
+    const plan = new AdaptivePlanner().create(frame, {
+      budget: { maxWorkPackages: 2, maxPlanningDepth: 2 },
+    });
+    expect(frame.goals).toHaveLength(2);
+    expect(plan.tasks).toHaveLength(2);
+    expect(plan.tasks.map((task) => task.objective)).toEqual(frame.goals.map((goal) => goal.description));
+    expect(plan.tasks.some((task) => task.assignedAgentId === 'qa-tester')).toBe(false);
+    expect(validateIntelligencePlan(plan)).toEqual([]);
+    expect(plan.rationale[0]).toContain('2 dari 2 tujuan');
+  });
+
   it('rejects invalid budgets at the facade boundary', () => {
     const result = new SmartIntelligenceCore().analyze({
       input: 'Audit database',
