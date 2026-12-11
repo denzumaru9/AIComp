@@ -70,6 +70,20 @@ describe.skipIf(!databaseUrlAvailable)('ProviderInvocationApprovalService Postgr
     })).toBe(1);
   });
 
+  it('allows only one winner when the same approval is consumed concurrently', async () => {
+    const connection = await connectedConnection(creatorA);
+    const approval = await approvals.create(creatorA, connection.id, capabilityId, requestHash);
+    const results = await Promise.allSettled([
+      approvals.consume(creatorA, connection.id, capabilityId, requestHash, approval.approvalToken),
+      approvals.consume(creatorA, connection.id, capabilityId, requestHash, approval.approvalToken),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    expect(await db.providerInvocationApproval.count({
+      where: { id: approval.approvalId, consumedAt: { not: null } },
+    })).toBe(1);
+  });
+
   it('rejects cross-Creator, connection, capability, and request substitution', async () => {
     const connectionA = await connectedConnection(creatorA);
     const connectionB = await connectedConnection(creatorB);
