@@ -1,6 +1,8 @@
+import type { IntentCategory } from './intent-parser.js';
+
 export interface ContextTurn {
   input: string;
-  category: string;
+  category: IntentCategory;
   selectedAgents: string[];
   outcome: string;
   timestamp: number;
@@ -9,7 +11,7 @@ export interface ContextTurn {
 export interface SessionContext {
   sessionId: string;
   turns: ContextTurn[];
-  lastCategory?: string;
+  lastCategory?: IntentCategory;
   updatedAt: number;
 }
 
