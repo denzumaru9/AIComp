@@ -16,7 +16,8 @@ const base: ProviderConnectionMetadata & { updatedAt: string } = {
 
 describe('ProviderConnectionMetadataSchema', () => {
   it('accepts bounded non-secret connection metadata', () => {
-    expect(ProviderConnectionMetadataSchema.safeParse(base).success).toBe(true);
+    const { updatedAt: _updatedAt, ...metadata } = base;
+    expect(ProviderConnectionMetadataSchema.safeParse(metadata).success).toBe(true);
   });
 
   it('rejects secret-bearing or unknown fields', () => {
