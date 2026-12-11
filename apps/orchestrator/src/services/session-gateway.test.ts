@@ -84,6 +84,83 @@ describe('SessionGateway', () => {
     await gateway.stopAll();
   });
 
+
+  it('persists STOPPED and removes the session even when adapter close fails', async () => {
+    const db = createDatabase();
+    const close = vi.fn().mockRejectedValue(new Error('provider close failed'));
+    const handle = { sessionId: 'close-failure-session', configId: 'cea', send: vi.fn(), close };
+    const adapter = {
+      createSession: vi.fn().mockResolvedValue(handle),
+      listSessions: vi.fn().mockResolvedValue([]),
+      stop: vi.fn(),
+      stopAll: vi.fn().mockResolvedValue(undefined),
+    };
+    const eventBus = {
+      publish: vi.fn().mockResolvedValue(undefined),
+      publishStatus: vi.fn().mockResolvedValue(undefined),
+    };
+    const gateway = new SessionGateway(
+      adapter as unknown as import('../adapters/adapter.js').GatewayAdapter,
+      eventBus as unknown as EventBus,
+      db as unknown as PrismaClient,
+      60_000,
+    );
+
+    await gateway.createSession('close-failure', 'Start');
+    await expect(gateway.stopSession('close-failure-session'))
+      .rejects.toThrow('marked STOPPED');
+
+    expect(gateway.hasSession('close-failure-session')).toBe(false);
+    expect(db.session.updateMany).toHaveBeenCalledWith({
+      where: { sessionId: 'close-failure-session' },
+      data: { status: 'STOPPED' },
+    });
+  });
+
+  it('keeps a session active and retries hibernation after adapter close fails', async () => {
+    vi.useFakeTimers();
+    const db = createDatabase();
+    const close = vi.fn()
+      .mockRejectedValueOnce(new Error('temporary close failure'))
+      .mockResolvedValue(undefined);
+    const handle = { sessionId: 'hibernate-session', configId: 'cea', send: vi.fn(), close };
+    const adapter = {
+      createSession: vi.fn().mockResolvedValue(handle),
+      listSessions: vi.fn().mockResolvedValue([]),
+      stop: vi.fn(),
+      stopAll: vi.fn().mockResolvedValue(undefined),
+    };
+    const eventBus = {
+      publish: vi.fn().mockResolvedValue(undefined),
+      publishStatus: vi.fn().mockResolvedValue(undefined),
+    };
+    const gateway = new SessionGateway(
+      adapter as unknown as import('../adapters/adapter.js').GatewayAdapter,
+      eventBus as unknown as EventBus,
+      db as unknown as PrismaClient,
+      10,
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await gateway.createSession('hibernate', 'Start');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(gateway.hasSession('hibernate-session')).toBe(true);
+    expect(db.session.updateMany).not.toHaveBeenCalledWith({
+      where: { sessionId: 'hibernate-session' },
+      data: { status: 'IDLE' },
+    });
+
+    await vi.advanceTimersByTimeAsync(10);
+    expect(gateway.hasSession('hibernate-session')).toBe(false);
+    expect(db.session.updateMany).toHaveBeenCalledWith({
+      where: { sessionId: 'hibernate-session' },
+      data: { status: 'IDLE' },
+    });
+    expect(close).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+    await gateway.stopAll();
+  });
+
   it('rejects messages for sessions that are missing or stopped', async () => {
     const db = createDatabase();
     db.session.findUnique.mockResolvedValueOnce(null);
