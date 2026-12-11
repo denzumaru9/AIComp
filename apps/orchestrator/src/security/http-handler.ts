@@ -104,19 +104,56 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
         const email = typeof body.email === 'string' ? body.email : '';
         const ip = req.socket.remoteAddress ?? 'unknown';
         if (!allowAttempt(`ip:${ip}`) || !allowAttempt(`email:${email.toLowerCase()}`)) throw new AuthError('Too many attempts. Try again later.', 429);
-        const tokens = url.pathname === '/auth/register'
+        const result = url.pathname === '/auth/register'
           ? await auth.register({
               email,
               displayName: typeof body.displayName === 'string' ? body.displayName : '',
               password: typeof body.password === 'string' ? body.password : '',
             })
           : await auth.login(email, typeof body.password === 'string' ? body.password : '');
+        if ('mfaRequired' in result) {
+          send(res, 200, result);
+          return true;
+        }
+        setRefreshCookie(res, result.refreshToken);
+        send(res, 200, {
+          accessToken: result.accessToken,
+          accessTokenExpiresAt: result.accessTokenExpiresAt,
+          creator: result.creator,
+          ...(result.recoveryCodes ? { recoveryCodes: result.recoveryCodes } : {}),
+        });
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/auth/mfa/verify') {
+        const body = await readBody(req);
+        const ip = req.socket.remoteAddress ?? 'unknown';
+        if (!allowAttempt(`mfa-ip:${ip}`)) throw new AuthError('Too many MFA attempts. Try again later.', 429);
+        if (typeof body.challengeToken !== 'string' || typeof body.code !== 'string') {
+          throw new AuthError('MFA challenge token and code are required', 400);
+        }
+        const tokens = await auth.verifyMfaChallenge(body.challengeToken, body.code);
         setRefreshCookie(res, tokens.refreshToken);
         send(res, 200, {
           accessToken: tokens.accessToken,
           accessTokenExpiresAt: tokens.accessTokenExpiresAt,
           creator: tokens.creator,
         });
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/auth/recover') {
+        const body = await readBody(req);
+        const email = typeof body.email === 'string' ? body.email : '';
+        const ip = req.socket.remoteAddress ?? 'unknown';
+        if (!allowAttempt(`recover-ip:${ip}`) || !allowAttempt(`recover-email:${email.toLowerCase()}`)) {
+          throw new AuthError('Too many recovery attempts. Try again later.', 429);
+        }
+        if (typeof body.recoveryCode !== 'string' || typeof body.newPassword !== 'string') {
+          throw new AuthError('Email, recovery code, and new password are required', 400);
+        }
+        await auth.recoverAccount(email, body.recoveryCode, body.newPassword);
+        send(res, 200, { ok: true });
         return true;
       }
 
@@ -146,6 +183,34 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
       const identity = await auth.authenticate(token);
 
       if (req.method === 'GET' && url.pathname === '/auth/me') {
+        send(res, 200, await auth.getAccountState(identity.creatorId));
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/security/mfa/setup') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        const body = await readBody(req);
+        if (typeof body.password !== 'string') throw new AuthError('Password is required', 400);
+        send(res, 200, await auth.setupMfa(identity.creatorId, body.password));
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/security/mfa/enable') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        const body = await readBody(req);
+        if (typeof body.code !== 'string') throw new AuthError('Authenticator code is required', 400);
+        const recoveryCodes = await auth.enableMfa(identity.creatorId, body.code);
+        send(res, 200, { ok: true, recoveryCodes, account: await auth.getAccountState(identity.creatorId) });
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/security/mfa/disable') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        const body = await readBody(req);
+        if (typeof body.password !== 'string' || typeof body.code !== 'string') {
+          throw new AuthError('Password and authenticator code are required', 400);
+        }
+        await auth.disableMfa(identity.creatorId, body.password, body.code);
         send(res, 200, await auth.getAccountState(identity.creatorId));
         return true;
       }
