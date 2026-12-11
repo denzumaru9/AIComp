@@ -44,6 +44,10 @@ export function useSocket() {
     socket.on('connect', () => {
       console.log('[WS] Connected to orchestrator');
       setConnected(true);
+      const activeSessionId = useAgentStore.getState().activeSessionId;
+      if (activeSessionId) {
+        socket.emit('session:switch', { sessionId: activeSessionId });
+      }
       addMessage({
         id: `sys-${Date.now()}`,
         sender: 'system',
