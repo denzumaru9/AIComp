@@ -96,10 +96,6 @@ export class MultidisciplinaryReasoner {
     const primaryByPerspective = perspectives.flatMap((item) => item.relevant ? item.specialistIds.slice(0, 1) : []);
     const secondaryByPerspective = perspectives.flatMap((item) => item.relevant ? item.specialistIds.slice(1) : []);
     const selectedSpecialists = unique([...primaryByPerspective, ...secondaryByPerspective]).slice(0, maxSpecialists);
-    if (request.length > 0 && selectedSpecialists.length === 0 && this.knowledge.has('product-manager')) {
-      selectedSpecialists.push('product-manager');
-    }
-
     const selected = new Set(selectedSpecialists);
     const boundedPerspectives = perspectives.map((item) => ({
       ...item,
@@ -148,7 +144,11 @@ export function validateMultidisciplinaryAssessment(
     issues.push('perspectives must contain each supported perspective exactly once.');
   }
   const selected = new Set(assessment.selectedSpecialists);
+  const assigned = new Set<string>();
   for (const item of assessment.perspectives) {
+    if (new Set(item.specialistIds).size !== item.specialistIds.length) {
+      issues.push(`perspective ${item.perspective} contains duplicate specialist IDs.`);
+    }
     if (item.specialistIds.some((id) => !known.has(id) || id === 'cea')) {
       issues.push(`perspective ${item.perspective} contains an unknown or non-specialist ID.`);
     }
@@ -158,6 +158,13 @@ export function validateMultidisciplinaryAssessment(
     if (!item.relevant && item.specialistIds.length > 0) {
       issues.push(`irrelevant perspective ${item.perspective} cannot assign specialists.`);
     }
+    if (item.relevant) item.specialistIds.forEach((id) => assigned.add(id));
+    if (typeof item.rationale !== 'string' || item.rationale.trim().length === 0) {
+      issues.push(`perspective ${item.perspective} must include a rationale.`);
+    }
+  }
+  if (assessment.selectedSpecialists.some((id) => !assigned.has(id))) {
+    issues.push('selectedSpecialists contains an ID not assigned to a relevant perspective.');
   }
   const expectedBlindSpots = assessment.perspectives
     .filter((item) => item.relevant && item.specialistIds.length === 0)
