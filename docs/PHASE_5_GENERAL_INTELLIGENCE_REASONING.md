@@ -31,9 +31,10 @@ Improve AIComp's ability to analyze a request from multiple relevant professiona
 - [ ] A request can be assessed across the five supported perspectives.
 - [ ] Specialist selection is deterministic, bounded, and uses only registered specialist IDs.
 - [ ] The response explains matched perspectives and reports uncovered perspectives.
-- [ ] Empty or vague requests return explicit limitations rather than fabricated analysis.
+- [ ] Empty or vague requests return explicit unknowns and do not invent a default specialist.
 - [ ] The reasoning summary distinguishes assumptions, unknowns, and evidence references.
-- [ ] Tests cover relevance, deterministic ordering, specialist bounds, fallback behavior, and no invented evidence.
+- [ ] Assessment validation rejects unknown, duplicate, unassigned, or irrelevant specialist assignments and inconsistent blind spots.
+- [ ] Tests cover relevance, deterministic ordering, specialist bounds, vague-request behavior, validation failures, and no invented evidence.
 - [ ] Existing Phase 3/4 security and Creator-control boundaries remain unchanged.
 - [ ] Workspace typecheck, tests, and build pass in CI.
 
@@ -43,7 +44,8 @@ Improve AIComp's ability to analyze a request from multiple relevant professiona
 2. Integrate its compact assessment into Smart Intelligence Core responses.
 3. Add unit and integration tests for deterministic behavior and bounded output.
 4. Document limitations and acceptance evidence.
-5. Run CI and resolve failures before opening a Draft PR.
+5. Run CI and resolve failures before requesting review.
+6. Complete a final acceptance audit and obtain human review before merge.
 
 ## 6. Safety and release gates
 
