@@ -161,6 +161,45 @@ export class CreatorAuthService {
     return { creatorId: session.creatorId, sessionId: session.id };
   }
 
+  async listSessions(creatorId: string, currentSessionId: string) {
+    const sessions = await this.db.creatorAuthSession.findMany({
+      where: { creatorId, revokedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { lastUsedAt: 'desc' },
+      select: { id: true, createdAt: true, lastUsedAt: true, expiresAt: true },
+    });
+    return sessions.map((session) => ({ ...session, current: session.id === currentSessionId }));
+  }
+
+  async revokeSession(creatorId: string, sessionId: string): Promise<void> {
+    const result = await this.db.creatorAuthSession.updateMany({
+      where: { id: sessionId, creatorId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (result.count !== 1) throw new AuthError('Session not found or already revoked', 404);
+    await this.db.securityAuditLog.create({
+      data: { creatorId, action: 'creator.session.revoke', outcome: 'success' },
+    });
+  }
+
+  async updatePermission(creatorId: string, resource: string, action: string, granted: boolean): Promise<void> {
+    const allowed = new Set([
+      'assistant:chat', 'session:create', 'session:read', 'session:write', 'session:stop', 'security:manage',
+    ]);
+    const key = `${resource}:${action}`;
+    if (!allowed.has(key)) throw new AuthError('Unknown permission', 400);
+    if (key === 'security:manage' && !granted) {
+      throw new AuthError('The account owner cannot revoke their own emergency security control', 400);
+    }
+    await this.db.creatorPermission.upsert({
+      where: { creatorId_resource_action: { creatorId, resource, action } },
+      create: { creatorId, resource, action, granted },
+      update: { granted },
+    });
+    await this.db.securityAuditLog.create({
+      data: { creatorId, action: 'creator.permission.update', outcome: 'success', metadata: { resource, action, granted } },
+    });
+  }
+
   async getCreator(creatorId: string): Promise<SafeCreator | null> {
     return this.db.creator.findUnique({
       where: { id: creatorId, disabledAt: null },
