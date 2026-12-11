@@ -87,12 +87,19 @@ describe('Smart Intelligence Core v2', () => {
       async (event) => { events.push({ stream: event.stream, data: event.data }); },
     );
     expect(result.intelligenceMode).toBe('DETERMINISTIC_RULES');
+    expect(result.multidisciplinaryAssessment?.mode).toBe('DETERMINISTIC_HEURISTIC');
+    expect(result.multidisciplinaryAssessment?.perspectives.some((item) => item.relevant)).toBe(true);
     expect(result.decisionDisposition).toBe('PLAN');
     expect(result.simulatedSteps).toBeGreaterThan(0);
     expect(result.evaluations?.length).toBe(result.simulatedSteps);
     expect(result.evaluations?.every((item) => item.outcome === 'INCONCLUSIVE')).toBe(true);
     expect(result.disclaimer).toContain('bukan pekerjaan nyata');
     expect(events.some((event) => String(event.data.text ?? '').includes('SMART INTELLIGENCE CORE'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Perspektif multidisiplin'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Asumsi:'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Hal yang belum diketahui:'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Referensi bukti: request-text'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('Batasan penilaian:'))).toBe(true);
     expect(events.every((event) => !String(event.data.text ?? '').includes('VERIFIED'))).toBe(true);
   });
 
@@ -136,6 +143,20 @@ describe('Smart Intelligence Core v2', () => {
     expect(evaluation.outcome).toBe('PARTIAL');
     expect(evaluation.criteria[0].passed).toBe(true);
     expect(evaluation.criteria[1].passed).toBe(null);
+  });
+
+  it('integrates a bounded multidisciplinary assessment without claiming execution', () => {
+    const result = new SmartIntelligenceCore().analyze({
+      input: 'Bangun aplikasi bisnis dengan autentikasi, deployment, dan pengujian.',
+      sessionId: 'phase-5-assessment',
+    });
+    expect(result.multidisciplinaryAssessment.mode).toBe('DETERMINISTIC_HEURISTIC');
+    expect(result.multidisciplinaryAssessment.selectedSpecialists.length).toBeLessThanOrEqual(4);
+    expect(result.multidisciplinaryAssessment.perspectives.some((item) => item.perspective === 'SECURITY' && item.relevant)).toBe(true);
+    expect(result.multidisciplinaryAssessment.evidenceRefs).toEqual(['request-text']);
+    expect(result.multidisciplinaryAssessment.limitations).toContain(
+      'Spesialis yang terpilih belum menjalankan tugas atau memverifikasi hasil.',
+    );
   });
 
 });

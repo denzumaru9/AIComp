@@ -9,6 +9,7 @@ import { RuleEngine } from './rule-engine.js';
 import { ResultAggregator } from './result-aggregator.js';
 import { SmartIntelligenceCore } from './smart-intelligence-core.js';
 import { EvaluationEngine } from './evaluation-engine.js';
+import type { MultidisciplinaryAssessment } from './multidisciplinary-reasoner.js';
 
 export interface MockExecutionSummary {
   runId: string;
@@ -23,6 +24,7 @@ export interface MockExecutionSummary {
   intelligenceMode?: 'DETERMINISTIC_RULES';
   requestId?: string;
   evaluations?: EvaluationRecord[];
+  multidisciplinaryAssessment?: MultidisciplinaryAssessment;
 }
 
 export class SmartMockEngine {
@@ -75,7 +77,13 @@ export class SmartMockEngine {
         `Kategori: ${intent.category}\n` +
         `Tujuan terdeteksi: ${intelligence.intent.goals.length}\n` +
         `Konteks sesi: ${intelligence.contextSummary.recentTurnCount} instruksi sebelumnya.\n` +
-      `Spesialis terpilih: ${intelligence.selectedAgents.join(', ') || 'belum ada'}.\n\n` +
+      `Spesialis terpilih: ${intelligence.selectedAgents.join(', ') || 'belum ada'}.\n` +
+        `Perspektif multidisiplin: ${intelligence.multidisciplinaryAssessment.perspectives.filter((item) => item.relevant).map((item) => item.perspective).join(', ') || 'belum terdeteksi'}.\n` +
+        `Blind spot: ${intelligence.multidisciplinaryAssessment.blindSpots.join(', ') || 'tidak terdeteksi oleh aturan saat ini'}.\n` +
+        `Asumsi: ${intelligence.multidisciplinaryAssessment.assumptions.join(' ') || 'belum ada asumsi yang dapat dibuat'}.\n` +
+        `Hal yang belum diketahui: ${intelligence.multidisciplinaryAssessment.unknowns.join(' ')}\n` +
+        `Referensi bukti: ${intelligence.multidisciplinaryAssessment.evidenceRefs.join(', ') || 'tidak ada'}.\n` +
+        `Batasan penilaian: ${intelligence.multidisciplinaryAssessment.limitations.join(' ')}\n\n` +
         `Alasan: ${intelligence.decision.rationale.join(' ')}\n\n` +
         `Mode ini memakai aturan deterministik; tidak ada model AI eksternal atau tool yang dijalankan.`,
     });
@@ -90,6 +98,7 @@ export class SmartMockEngine {
         decisionDisposition: intelligence.decision.disposition,
         decisionSummary: intelligence.decision.summary,
         intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+        multidisciplinaryAssessment: intelligence.multidisciplinaryAssessment,
       };
     }
 
@@ -110,6 +119,7 @@ export class SmartMockEngine {
         decisionDisposition: intelligence.decision.disposition,
         decisionSummary: intelligence.decision.summary,
         intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+        multidisciplinaryAssessment: intelligence.multidisciplinaryAssessment,
       };
     }
 
@@ -136,6 +146,7 @@ export class SmartMockEngine {
         decisionDisposition: intelligence.decision.disposition,
         decisionSummary: intelligence.decision.summary,
         intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+        multidisciplinaryAssessment: intelligence.multidisciplinaryAssessment,
       };
     }
 
@@ -190,6 +201,7 @@ export class SmartMockEngine {
       decisionDisposition: intelligence.decision.disposition,
       decisionSummary: intelligence.decision.summary,
       intelligenceMode: intelligence.mode, requestId: intelligence.requestId, evaluations,
+      multidisciplinaryAssessment: intelligence.multidisciplinaryAssessment,
     };
   }
 
