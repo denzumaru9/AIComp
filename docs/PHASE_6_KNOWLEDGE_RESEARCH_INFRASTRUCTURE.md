@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Design baseline prepared; implementation not started  
+**Status:** Phase 6 database foundation committed; runtime services and CI validation pending  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
@@ -24,7 +24,7 @@ Phase 6 supplies reusable knowledge and research infrastructure. It does not att
 
 ## 3. Proposed architecture
 
-- **KnowledgeRecord:** normalized metadata and a reference to stored content; not a copy of every source by default.
+- **KnowledgeRecord:** normalized metadata and version/freshness state; normalized text is held in bounded Creator-owned KnowledgeChunk rows in PostgreSQL.
 - **KnowledgeSource:** source identity, source type, trust classification, allowed scope, access mode, and policy state.
 - **IngestionJob:** bounded state machine for accepted, processing, indexed, failed, or cancelled jobs, with idempotency and resource limits.
 - **ContentNormalizer:** converts supported text/document formats into normalized text while preserving page/section/paragraph locators where available.
@@ -54,7 +54,7 @@ The initial implementation should reuse existing repository patterns and avoid a
 - `version`: monotonically increasing source version or explicit version identifier.
 - `publishedAt`, `retrievedAt`, `indexedAt`: separate timestamps; unknown values remain null.
 - `freshnessState`: CURRENT, STALE, UNKNOWN, or SUPERSEDED.
-- `contentRef`: private storage reference, never a public URL.
+- Normalized text is stored in separate Creator-owned chunk rows; no public content URL or external object store is introduced in the first slice.
 
 ### EvidenceReference
 - `id`, `creatorId`, `recordId`, `contentHash`: stable evidence identity.
@@ -101,8 +101,8 @@ All contracts are proposals until validated against the existing Prisma schema, 
 
 ## 8. Implementation workstreams
 
-1. Audit existing Prisma models, storage abstractions, audit events, and Creator-scoped service patterns.
-2. Finalize schemas and migration strategy with explicit ownership and indexes.
+1. [x] Audit existing Prisma models, storage abstractions, audit events, and Creator-scoped service patterns.
+2. [x] Add the initial Creator-scoped Prisma schema and PostgreSQL migration; runtime validation and migration tests remain pending.
 3. Implement source and knowledge-record contracts plus validators.
 4. Implement deterministic normalization and chunking for a small supported set of text formats.
 5. Implement Creator-scoped lexical retrieval and evidence references.
@@ -150,7 +150,7 @@ Audit performed against the Phase 6 branch before runtime changes:
 
 ### Decisions for the first implementation slice
 
-1. Use PostgreSQL through Prisma as the initial durable store for source metadata, record metadata, normalized text chunks, evidence references, and ingestion-job state. This avoids inventing a second storage system before capacity requirements are measured.
+1. Use PostgreSQL through Prisma as the initial durable store for source metadata, record metadata, normalized text chunks, evidence references, and ingestion-job state. This avoids inventing a second storage system before capacity requirements are measured. **Implemented in the initial schema/migration commit; CI validation is pending.**
 2. Make Creator ownership explicit on every persisted knowledge object. Use composite Creator-qualified foreign keys between source, record, chunk, evidence, and ingestion job rows so mismatched Creator references are rejected by the database as well as service predicates.
 3. Begin with bounded plain-text ingestion only. No arbitrary URL fetching, archive extraction, office/PDF active-content parsing, browser, shell, or external connector ingestion is enabled in this slice.
 4. Use PostgreSQL full-text search over normalized chunk text as the initial lexical index. No embedding/vector dependency is introduced.
