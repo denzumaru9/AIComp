@@ -31,6 +31,7 @@ describe('KnowledgeResearchAssembler', () => {
 
     expect(result.mode).toBe('DETERMINISTIC_EVIDENCE_ASSEMBLY');
     expect(result.status).toBe('EVIDENCE_AVAILABLE');
+    expect(result.conflictAssessment).toBe('NOT_ASSESSED');
     expect(result.evidenceRefs).toEqual(['evidence-a']);
     expect(result.evidence[0]).toMatchObject({
       sourceId: 'source-a',
