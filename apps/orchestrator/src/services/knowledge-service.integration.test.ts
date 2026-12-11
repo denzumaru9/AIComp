@@ -121,6 +121,11 @@ describe.skipIf(!databaseUrlAvailable)('KnowledgeService PostgreSQL integration'
     expect(await db.knowledgeRecord.findUnique({ where: { id: first.record.id } }))
       .toMatchObject({ freshnessState: 'SUPERSEDED', version: 1 });
     expect(await db.knowledgeRecord.count({ where: { sourceId: first.source.id, creatorId: creatorA } })).toBe(2);
+
+    const historicalEvidence = await service.search(creatorA, 'first approved research');
+    const currentEvidence = await service.search(creatorA, 'newer approved research');
+    expect(historicalEvidence.results[0]).toMatchObject({ version: 1, freshnessState: 'SUPERSEDED' });
+    expect(currentEvidence.results[0]).toMatchObject({ version: 2, freshnessState: 'CURRENT' });
   });
 
   it('blocks ingestion when a stable source has been paused', async () => {
