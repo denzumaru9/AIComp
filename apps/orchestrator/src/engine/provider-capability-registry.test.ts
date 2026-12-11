@@ -160,7 +160,7 @@ describe('ProviderCapabilityRegistry', () => {
         risk: 'low',
         requiredScopes: ['test:read'],
         inputSchema: z.any(),
-        outputSchema: z.any(),
+        outputSchema: z.string(),
         maxInputBytes: 1,
         maxOutputBytes: 100,
         timeoutMs: 100,
@@ -175,5 +175,6 @@ describe('ProviderCapabilityRegistry', () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
     expect(registry.validateInput('test-provider.echo.read', cyclic).success).toBe(false);
+    expect(registry.validateOutput('test-provider.echo.read', 'exceeds-limit').success).toBe(false);
   });
 });
