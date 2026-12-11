@@ -4,22 +4,30 @@ import type { PrismaClient } from '@prisma/client';
 import { AuthError } from '../security/creator-auth-service.js';
 import { KnowledgeService } from './knowledge-service.js';
 
-function requestHash(title: string, content: string, language: string | null = null) {
-  return createHash('sha256').update(JSON.stringify({ title, content, language }), 'utf8').digest('hex');
+function contentHash(content: string) {
+  return createHash('sha256').update(content, 'utf8').digest('hex');
+}
+
+function requestHash(title: string, content: string, language: string | null = null, sourceKey: string | null = null) {
+  return createHash('sha256').update(JSON.stringify({ title, content, language, sourceKey }), 'utf8').digest('hex');
 }
 
 function database() {
   let evidenceSequence = 0;
   const db: any = {
     knowledgeSource: {
-      create: vi.fn().mockResolvedValue({ id: 'source-a', creatorId: 'creator-a' }),
+      create: vi.fn().mockResolvedValue({ id: 'source-a', creatorId: 'creator-a', policyState: 'APPROVED' }),
+      findUnique: vi.fn().mockResolvedValue(null),
     },
     knowledgeRecord: {
       create: vi.fn().mockImplementation(async ({ data }: any) => ({
         id: 'record-a', creatorId: data.creatorId, sourceId: data.sourceId,
-        title: data.title, chunks: data.chunks.create,
+        title: data.title, version: data.version, contentHash: data.contentHash,
+        freshnessState: data.freshnessState, chunks: data.chunks.create,
       })),
       findMany: vi.fn().mockResolvedValue([]),
+      findFirst: vi.fn().mockResolvedValue(null),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     knowledgeIngestionJob: {
@@ -117,6 +125,73 @@ describe('KnowledgeService Creator boundaries', () => {
     await expect(service.createTextRecord('creator-a', {
       title: 'Different', content: 'same content',
     }, 'request-repeat')).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('deduplicates repeated content under a stable source key', async () => {
+    const db = database();
+    db.knowledgeSource.findUnique.mockResolvedValue({
+      id: 'source-a', creatorId: 'creator-a', policyState: 'APPROVED',
+    });
+    db.knowledgeRecord.findFirst.mockResolvedValue({
+      id: 'record-existing',
+      version: 1,
+      contentHash: contentHash('same source content'),
+      chunks: [],
+    });
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.createTextRecord('creator-a', {
+      title: 'Source notes', content: 'same source content', sourceKey: 'project-notes',
+    }, 'request-deduplicate');
+
+    expect(result.deduplicated).toBe(true);
+    expect(result.record.id).toBe('record-existing');
+    expect(db.knowledgeRecord.create).not.toHaveBeenCalled();
+    expect(db.knowledgeIngestionJob.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ requestHash: requestHash('Source notes', 'same source content', null, 'project-notes') }),
+    });
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'knowledge.record.deduplicate' }),
+    });
+  });
+
+  it('supersedes the previous version when stable source content changes', async () => {
+    const db = database();
+    db.knowledgeSource.findUnique.mockResolvedValue({
+      id: 'source-a', creatorId: 'creator-a', policyState: 'APPROVED',
+    });
+    db.knowledgeRecord.findFirst.mockResolvedValue({
+      id: 'record-v1', version: 1, contentHash: contentHash('old version'), chunks: [],
+    });
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.createTextRecord('creator-a', {
+      title: 'Updated notes', content: 'new version', sourceKey: 'project-notes',
+    }, 'request-version-2');
+
+    expect(result.record.version).toBe(2);
+    expect(result.record.freshnessState).toBe('CURRENT');
+    expect(db.knowledgeRecord.updateMany).toHaveBeenCalledWith({
+      where: { creatorId: 'creator-a', sourceId: 'source-a', freshnessState: 'CURRENT' },
+      data: { freshnessState: 'SUPERSEDED' },
+    });
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'knowledge.record.supersede',
+        metadata: expect.objectContaining({ previousRecordId: 'record-v1', version: 2 }),
+      }),
+    });
+  });
+
+  it('does not ingest into a paused or revoked source', async () => {
+    const db = database();
+    db.knowledgeSource.findUnique.mockResolvedValue({
+      id: 'source-a', creatorId: 'creator-a', policyState: 'PAUSED',
+    });
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    await expect(service.createTextRecord('creator-a', {
+      title: 'Notes', content: 'new source text', sourceKey: 'project-notes',
+    }, 'request-paused')).rejects.toMatchObject({ statusCode: 409 });
+    expect(db.knowledgeRecord.create).not.toHaveBeenCalled();
+    expect(db.knowledgeIngestionJob.create).not.toHaveBeenCalled();
   });
 
   it('searches only within the authenticated Creator and records evidence references', async () => {
