@@ -189,6 +189,15 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
         return true;
       }
 
+      if (req.method === 'POST' && url.pathname === '/security/recovery-codes/regenerate') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        const body = await readBody(req);
+        if (typeof body.password !== 'string') throw new AuthError('Password is required', 400);
+        const recoveryCodes = await auth.regenerateAccountRecoveryCodes(identity.creatorId, body.password);
+        send(res, 200, { recoveryCodes });
+        return true;
+      }
+
       if (req.method === 'POST' && url.pathname === '/security/mfa/setup') {
         await auth.requirePermission(identity.creatorId, 'security', 'manage');
         const body = await readBody(req);
