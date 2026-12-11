@@ -101,6 +101,13 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
       return true;
     }
 
+    // All production mutations originate from the configured browser origin.
+    // This also protects login and MFA endpoints from login-CSRF style requests.
+    if (isProduction && req.method === 'POST' && !origin) {
+      send(res, 403, { error: 'Origin header is required for production mutations' });
+      return true;
+    }
+
     try {
       if (req.method === 'GET' && url.pathname === '/auth/registration-status') {
         send(res, 200, { registrationOpen: await auth.isRegistrationOpen() });
