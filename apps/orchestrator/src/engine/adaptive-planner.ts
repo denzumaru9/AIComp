@@ -36,7 +36,8 @@ export class AdaptivePlanner {
   create(intent: IntentFrame, options: PlannerOptions = {}): IntelligencePlan {
     const budget = { ...DEFAULT_INTELLIGENCE_BUDGET, ...options.budget };
     const tasks: WorkPackage[] = [];
-    const goals = intent.goals.slice(0, Math.max(1, budget.maxWorkPackages - 1));
+    const goalCapacity = Math.max(1, budget.maxWorkPackages);
+    const goals = intent.goals.slice(0, goalCapacity);
     goals.forEach((goal, index) => {
       const source = `${goal.description} ${goal.desiredOutcome} ${intent.normalizedRequest}`;
       const goalType = goal.id.split('-')[0];
@@ -100,7 +101,7 @@ export class AdaptivePlanner {
       tasks,
       createdAt: new Date().toISOString(),
       rationale: [
-        'Satu work package dibuat untuk setiap tujuan yang terdeteksi.',
+        `Work package dibuat untuk ${tasks.length} dari ${intent.goals.length} tujuan terdeteksi; QA ditambahkan hanya jika masih ada slot budget.`,
         'Dependensi hanya ditambahkan bila urutan tersirat secara eksplisit.',
         `Batas maksimum work package: ${budget.maxWorkPackages}; batas kedalaman: ${budget.maxPlanningDepth}.`,
       ],
