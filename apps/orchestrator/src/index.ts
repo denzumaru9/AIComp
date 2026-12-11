@@ -16,15 +16,14 @@ import type { PrismaClient } from '@prisma/client';
 
 async function main() {
   const config = loadConfig();
-  const authService = new CreatorAuthService(getDb(), config.AICOMP_AUTH_SECRET);\n  const hookSecret = process.env.AICOMP_HOOK_SECRET || randomBytes(32).toString('hex');
+  const db = getDb();
+  const authService = new CreatorAuthService(db, config.AICOMP_AUTH_SECRET);
+  const authService = new CreatorAuthService(getDb(), config.AICOMP_AUTH_SECRET);
+  const hookSecret = process.env.AICOMP_HOOK_SECRET || randomBytes(32).toString('hex');
   process.env.AICOMP_HOOK_SECRET = hookSecret;
-  if (!process.env.AICOMP_ACCESS_TOKEN) {
-    console.warn('[AIComp] WARNING: AICOMP_ACCESS_TOKEN is not set; WebSocket access is unauthenticated. Keep the forwarded port private.');
-  }
   console.log('[AIComp] Starting Session Gateway...');
 
   // Initialize core services
-  const db = getDb();
   const redisPub = getRedisPublisher(config.REDIS_URL);
   const redisSub = getRedisSubscriber(config.REDIS_URL);
 
@@ -44,7 +43,11 @@ async function main() {
   // HTTP server handles both hooks (POST /hooks/event) and WebSocket upgrades
   const hookHandler = hookReceiver.handler();
   const httpServer = http.createServer((req, res) => {
-    void authHandler(req, res).then((handled) => {\n      if (handled) return;\n      if (req.method === 'GET' && req.url === '/health') {
+    void authHandler(req, res).then((handled) => {
+      if (handled) return;
+    void authHandler(req, res).then((handled) => {
+      if (handled) return;
+      if (req.method === 'GET' && req.url === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ status: 'ok', adapter: config.AICOMP_ADAPTER }));
       return;
@@ -58,11 +61,17 @@ async function main() {
       res.writeHead(404);
       res.end();
     }
+    }).catch((error) => {
+      console.error('[AIComp] HTTP handler failed:', error);
+      if (!res.headersSent) { res.writeHead(500); res.end(); }
+    });
   });
 
   const wsServer = new WebSocketServer(httpServer, eventBus);
   wsServer.setSessionGateway(sessionGateway);
   wsServer.setDb(db);
+  wsServer.setAuthService(authService);
+  const authHandler = createCreatorAuthHandler(db, authService, (creatorId) => sessionGateway.stopCreatorSessions(creatorId));
 
   // Recover sessions left ACTIVE by an unclean shutdown. They can be resumed on demand.
   await db.session.updateMany({ where: { status: 'ACTIVE' }, data: { status: 'IDLE' } });
