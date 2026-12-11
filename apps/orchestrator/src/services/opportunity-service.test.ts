@@ -9,6 +9,8 @@ function database() {
       create: vi.fn().mockResolvedValue({ id: 'record-a', creatorId: 'creator-a', score: 75 }),
       findMany: vi.fn().mockResolvedValue([{ id: 'record-a' }]),
       findFirst: vi.fn().mockResolvedValue(null),
+      evidenceReference: { findMany: vi.fn().mockResolvedValue([{ id: 'evidence-a' }, { id: 'evidence-b' }, { id: 'evidence-c' }]) },
+      opportunityEvidenceReference: { createMany: vi.fn().mockResolvedValue({ count: 3 }) },
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
@@ -18,7 +20,7 @@ function database() {
 }
 const input = {
   id: 'opp-001', category: 'service', demandEvidenceCount: 4,
-  evidenceRefs: ['survey:1', 'customer:2', 'market-note:3'],
+  evidenceReferenceIds: ['evidence-a', 'evidence-b', 'evidence-c'],
   customerFit: 0.8, deliveryReadiness: 0.7,
   revenuePotential: 'medium', capturedAt: '2026-12-11T00:00:00.000Z',
 };
@@ -30,11 +32,19 @@ describe('OpportunityService', () => {
     const result = await service.create('creator-a', input);
     expect(result.id).toBe('record-a');
     expect(db.opportunityRecord.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ creatorId: 'creator-a', category: 'service', score: 75 }),
+      data: expect.objectContaining({ creatorId: 'creator-a', category: 'service', score: 75, evidenceReferences: expect.objectContaining({ create: expect.any(Array) }) }),
     }));
     expect(db.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ creatorId: 'creator-a', action: 'opportunity.create', outcome: 'success' }),
     }));
+  });
+
+  it('rejects evidence references not owned by the Creator or not current and approved', async () => {
+    const db = database();
+    db.evidenceReference.findMany.mockResolvedValue([{ id: 'evidence-a' }]);
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', input)).rejects.toMatchObject({ statusCode: 400 });
+    expect(db.opportunityRecord.create).not.toHaveBeenCalled();
   });
 
   it('rejects client-supplied ownership and unknown fields', async () => {
