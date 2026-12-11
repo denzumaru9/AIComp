@@ -496,3 +496,9 @@ This phase remains deterministic. It does not yet call an LLM, browse the web, e
 ### Phase 2 acceptance boundary
 
 Phase 2 can be marked complete only after the current branch passes the full repository CI (workspace typecheck, orchestrator tests, build, database migration, and health smoke test) and the final PR diff has been reviewed. A green CI result does not imply production readiness or real model-powered reasoning.
+
+
+- **Evidence-gated evaluation:** `EvaluationEngine` compares explicit criterion checks with evidence references on an execution receipt. A simulated/rule-engine receipt is always `INCONCLUSIVE`; a criterion cannot pass without matching evidence, and a full `PASS` requires a `VERIFIED` receipt with evidence for every criterion.
+- **SmartMock evaluation output:** each simulated work package receives a `SIMULATED` receipt and an `INCONCLUSIVE` evaluation. The engine never upgrades simulated work to verified completion.
+
+The budget boundary currently enforces valid non-zero limits, maximum work-package count, and planning depth in the deterministic planner. Token, wall-clock, retry, tool-call, and concurrent execution enforcement belongs to the later provider/runtime and execution phases because this phase does not invoke models or tools.
