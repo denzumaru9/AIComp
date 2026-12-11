@@ -111,7 +111,38 @@ export class SessionGateway {
     resumeSessionId?: string,
     targetAgent?: string,
   ): Promise<string> {
-    const onEvent = async (event: AgentEvent) => this.eventBus.publish(event);
+    let conversationId: string | null = null;
+    let conversationReady = false;
+    const pendingAssistantEvents: AgentEvent[] = [];
+
+    const persistAssistantEvent = async (event: AgentEvent) => {
+      if (!conversationId || event.stream !== 'assistant' || typeof event.data.text !== 'string' || !event.data.text.trim()) return;
+      await this.db.message.create({
+        data: {
+          conversationId,
+          senderType: 'AGENT',
+          content: event.data.text,
+          messageType: 'CHAT',
+          metadata: {
+            agentId: event.agentId,
+            eventId: event.id,
+            runId: event.runId,
+            sessionKey: event.sessionKey ?? resumeSessionId ?? null,
+          },
+        },
+      });
+    };
+
+    const onEvent = async (event: AgentEvent) => {
+      if (!event.sessionKey && resumeSessionId) event.sessionKey = resumeSessionId;
+      await this.eventBus.publish(event);
+      if (event.stream !== 'assistant' || typeof event.data.text !== 'string') return;
+      if (!conversationReady) {
+        pendingAssistantEvents.push(event);
+        return;
+      }
+      await persistAssistantEvent(event);
+    };
     const routedPrompt = targetAgent && targetAgent !== 'cea'
       ? `[Owner selected specialist: ${targetAgent}. Focus this request on that specialist's responsibilities.]\n\n${initialPrompt}`
       : initialPrompt;
@@ -135,6 +166,28 @@ export class SessionGateway {
         update: { projectName, status: 'ACTIVE' },
         create: { projectName, sessionId, status: 'ACTIVE' },
       });
+      const conversation = await this.db.conversation.upsert({
+        where: { sessionId },
+        update: { title: projectName },
+        create: { sessionId, title: projectName, participants: [] },
+      });
+      conversationId = conversation.id;
+      if (initialPrompt.trim()) {
+        await this.db.message.create({
+          data: {
+            conversationId,
+            senderType: 'USER',
+            content: initialPrompt,
+            messageType: 'CHAT',
+          },
+        });
+      }
+      conversationReady = true;
+      for (const event of pendingAssistantEvents) {
+        event.sessionKey ??= sessionId;
+        await persistAssistantEvent(event);
+      }
+      pendingAssistantEvents.length = 0;
     } catch (error) {
       this.sessions.delete(sessionId);
       await handle.close().catch(() => undefined);
@@ -152,7 +205,21 @@ export class SessionGateway {
       this.clearIdleTimer(sessionId);
       active.inFlight += 1;
       try {
-        await active.handle.send(message, targetAgent);
+        const conversation = await this.db.conversation.findUnique({
+        where: { sessionId },
+        select: { id: true },
+      });
+      if (conversation) {
+        await this.db.message.create({
+          data: {
+            conversationId: conversation.id,
+            senderType: 'USER',
+            content: message,
+            messageType: 'CHAT',
+          },
+        });
+      }
+      await active.handle.send(message, targetAgent);
       } finally {
         active.inFlight = Math.max(0, active.inFlight - 1);
         if (active.inFlight === 0 && this.sessions.get(sessionId) === active) {
@@ -168,6 +235,25 @@ export class SessionGateway {
       throw new Error(`Session is not available: ${sessionId}`);
     }
     await this.openSession(saved.projectName, message, sessionId, targetAgent);
+  }
+
+  async getSessionMessages(sessionId: string): Promise<Array<{
+    id: string;
+    senderType: string;
+    content: string;
+    createdAt: Date;
+    metadata: unknown;
+  }>> {
+    const conversation = await this.db.conversation.findUnique({
+      where: { sessionId },
+      select: {
+        messages: {
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, senderType: true, content: true, createdAt: true, metadata: true },
+        },
+      },
+    });
+    return conversation?.messages ?? [];
   }
 
   async listSessions(): Promise<Array<{ sessionId: string; projectName: string; status: string }>> {
