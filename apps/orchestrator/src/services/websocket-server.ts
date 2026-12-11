@@ -74,8 +74,6 @@ export class WebSocketServer {
       console.log(`[WS] Client connected: ${socket.id}`);
       const creatorId = String(socket.data.creatorId ?? '');
       if (!creatorId || !this.authService) { socket.disconnect(true); return; }
-      const creatorId = String(socket.data.creatorId ?? '');
-      if (!creatorId || !this.authService) { socket.disconnect(true); return; }
 
       // Event history is sent only after the client joins a specific session room.
       // Never replay the global stream to every connected client.
@@ -123,14 +121,6 @@ export class WebSocketServer {
         }
         if (data.targetAgent && !AGENT_ROLE_MAP.has(data.targetAgent)) {
           socket.emit('chat:error', { message: 'Unknown target agent' });
-          return;
-        }
-        try {
-          await this.authService!.assertNotEmergencyStopped(creatorId);
-          await this.authService!.requirePermission(creatorId, 'assistant', 'chat');
-          await this.authService!.requirePermission(creatorId, 'session', data.sessionId ? 'write' : 'create');
-        } catch (error) {
-          socket.emit('chat:error', { message: error instanceof Error ? error.message : 'Permission denied' });
           return;
         }
         try {
@@ -236,8 +226,6 @@ export class WebSocketServer {
           return;
         }
         try {
-          await this.authService!.requirePermission(creatorId, 'session', 'stop');
-          if (!(await this.sessionGateway.hasStoredSession(data.sessionId, creatorId))) throw new Error('Session not found');
           await this.authService!.requirePermission(creatorId, 'session', 'stop');
           if (!(await this.sessionGateway.hasStoredSession(data.sessionId, creatorId))) throw new Error('Session not found');
           await this.sessionGateway.stopSession(data.sessionId);
