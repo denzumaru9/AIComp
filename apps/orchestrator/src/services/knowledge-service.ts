@@ -219,6 +219,76 @@ export class KnowledgeService {
     });
   }
 
+  async listSources(creatorId: string, limit = 20) {
+    const take = Number.isInteger(limit) ? Math.max(1, Math.min(50, limit)) : 20;
+    return this.db.$transaction(async (tx) => {
+      const sources = await tx.knowledgeSource.findMany({
+        where: { creatorId },
+        select: {
+          id: true, kind: true, displayName: true, canonicalLocator: true,
+          trustClass: true, policyState: true, lastCheckedAt: true, createdAt: true, updatedAt: true,
+          _count: { select: { records: true, ingestionJobs: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take,
+      });
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId,
+          action: 'knowledge.sources.list',
+          outcome: 'success',
+          metadata: { resultCount: sources.length, limit: take },
+        },
+      });
+      return sources;
+    });
+  }
+
+  async updateSourcePolicy(creatorId: string, sourceId: string, rawState: unknown) {
+    const allowed = ['PENDING', 'APPROVED', 'PAUSED', 'REVOKED'] as const;
+    if (typeof rawState !== 'string' || !allowed.includes(rawState as typeof allowed[number])) {
+      throw new AuthError('policyState must be PENDING, APPROVED, PAUSED, or REVOKED', 400);
+    }
+    return this.db.$transaction(async (tx) => {
+      const updated = await tx.knowledgeSource.updateMany({
+        where: { id: sourceId, creatorId },
+        data: { policyState: rawState as typeof allowed[number] },
+      });
+      if (updated.count !== 1) throw new AuthError('Knowledge source not found', 404);
+      const source = await tx.knowledgeSource.findFirst({
+        where: { id: sourceId, creatorId },
+        select: {
+          id: true, kind: true, displayName: true, canonicalLocator: true,
+          trustClass: true, policyState: true, lastCheckedAt: true, updatedAt: true,
+        },
+      });
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId,
+          action: 'knowledge.source.policy.update',
+          outcome: 'success',
+          metadata: { sourceId, policyState: rawState },
+        },
+      });
+      return source;
+    });
+  }
+
+  async deleteSource(creatorId: string, sourceId: string): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      const deleted = await tx.knowledgeSource.deleteMany({ where: { id: sourceId, creatorId } });
+      if (deleted.count !== 1) throw new AuthError('Knowledge source not found', 404);
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId,
+          action: 'knowledge.source.delete',
+          outcome: 'success',
+          metadata: { sourceId },
+        },
+      });
+    });
+  }
+
   async listRecords(creatorId: string, limit = 20) {
     const take = Number.isInteger(limit) ? Math.max(1, Math.min(50, limit)) : 20;
     return this.db.$transaction(async (tx) => {
