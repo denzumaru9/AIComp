@@ -14,6 +14,9 @@ model Creator {
   passwordHash   String
   disabledAt     DateTime?
   sessions       Session[]
+  projects       Project[]
+  tasks          Task[]
+  activityLogs   ActivityLog[]
   authSessions   CreatorAuthSession[]
   permissions    CreatorPermission[]
   auditLogs      SecurityAuditLog[]
@@ -125,6 +128,8 @@ model Task {
   assignedAgent   Agent?          @relation("AssignedAgent", fields: [assignedAgentId], references: [id])
   createdById     String
   createdBy       Agent           @relation("CreatedBy", fields: [createdById], references: [id])
+  creatorId      String?
+  creator        Creator?        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   parentTaskId    String?
   parentTask      Task?           @relation("SubTasks", fields: [parentTaskId], references: [id])
   subTasks        Task[]          @relation("SubTasks")
@@ -169,6 +174,10 @@ model ActivityLog {
   eventType       String
   payload         Json
   timestamp       DateTime        @default(now())
+  creatorId       String?
+  creator         Creator?        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([creatorId, timestamp])
 }
 
 model Project {
@@ -178,9 +187,13 @@ model Project {
   repoUrl         String?
   status          ProjectStatus   @default(ACTIVE)
   tasks           Task[]
+  creatorId       String?
+  creator         Creator?        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   agentsAssigned  String[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
+
+  @@index([creatorId, status, updatedAt])
 }
 
 model AgentOverride {
