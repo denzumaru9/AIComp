@@ -98,7 +98,8 @@ export class KnowledgeService {
     }
     const requestHash = hash(JSON.stringify({ title, content, language, sourceKey }));
 
-    return this.db.$transaction(async (tx) => {
+    try {
+      return await this.db.$transaction(async (tx) => {
       const existing = await tx.knowledgeIngestionJob.findUnique({
         where: { creatorId_idempotencyKey: { creatorId, idempotencyKey: key } },
         include: { source: { include: { records: { where: { contentHash }, take: 1 } } } },
@@ -220,7 +221,21 @@ export class KnowledgeService {
         },
       });
       return { source, record, replayed: false, deduplicated: false };
-    });
+      });
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      if (code === 'P2002') {
+        const racedRequest = await this.db.knowledgeIngestionJob.findUnique({
+          where: { creatorId_idempotencyKey: { creatorId, idempotencyKey: key } },
+          include: { source: { include: { records: { where: { contentHash }, take: 1 } } } },
+        });
+        const racedRecord = racedRequest?.source.records[0];
+        if (racedRequest?.requestHash === requestHash && racedRecord) {
+          return { source: racedRequest.source, record: racedRecord, replayed: true };
+        }
+      }
+      throw error;
+    }
   }
 
   async listSources(creatorId: string, limit = 20) {
