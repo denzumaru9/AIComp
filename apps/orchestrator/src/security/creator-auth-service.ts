@@ -24,6 +24,8 @@ const DEFAULT_PERMISSIONS = [
   ['session', 'write'],
   ['session', 'stop'],
   ['security', 'manage'],
+  ['creator_context', 'read'],
+  ['creator_context', 'manage'],
 ] as const;
 
 export interface SafeCreator {
