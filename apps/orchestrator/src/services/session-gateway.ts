@@ -3,6 +3,8 @@ import type { AgentEvent } from '@aicomp/shared';
 import type { GatewayAdapter, SessionHandle } from '../adapters/adapter.js';
 import type { EventBus } from './event-bus.js';
 
+const STOP_CLOSE_TIMEOUT_MS = 5_000;
+
 const TEAM_LEAD_SYSTEM_PROMPT = `You are the Team Lead of AIComp — an AI engineering organization with 20 specialist agents.
 
 ## Your Role
@@ -133,7 +135,17 @@ export class SessionGateway {
     if (!creatorId) return this.openSession(projectName, initialPrompt, undefined, targetAgent);
     return this.withCreatorLock(creatorId, async () => {
       await this.assertCreatorCanRun(creatorId);
-      return this.openSession(projectName, initialPrompt, undefined, targetAgent, creatorId);
+      const sessionId = await this.openSession(projectName, initialPrompt, undefined, targetAgent, creatorId);
+      // Close the race where Emergency Stop commits while provider startup is in progress.
+      try {
+        await this.assertCreatorCanRun(creatorId);
+      } catch (error) {
+        await this.stopSession(sessionId).catch((stopError) => {
+          console.error('[SessionGW] Failed to close session created during Emergency Stop:', stopError);
+        });
+        throw error;
+      }
+      return sessionId;
     });
   }
 
@@ -343,17 +355,28 @@ export class SessionGateway {
 
   async stopSession(sessionId: string): Promise<void> {
     this.clearIdleTimer(sessionId);
+    // Persist the terminal state first so no later request can revive this session.
+    await this.db.session.updateMany({ where: { sessionId }, data: { status: 'STOPPED' } });
     const active = this.sessions.get(sessionId);
     let closeError: unknown;
 
     if (active) {
       try {
-        await active.handle.close();
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            active.handle.close(),
+            new Promise<never>((_, reject) => {
+              timeout = setTimeout(() => reject(new Error('Provider shutdown exceeded the 5-second deadline')), STOP_CLOSE_TIMEOUT_MS);
+            }),
+          ]);
+        } finally {
+          if (timeout) clearTimeout(timeout);
+        }
       } catch (error) {
         closeError = error;
       } finally {
-        // Remove the in-memory session even when the provider fails to close.
-        // The persisted STOPPED state prevents accidental reuse after this point.
+        // Remove the in-memory session even when the provider fails or hangs on close.
         this.sessions.delete(sessionId);
       }
 
@@ -366,8 +389,6 @@ export class SessionGateway {
       }
     }
 
-    // Persist the terminal state regardless of provider shutdown outcome.
-    await this.db.session.updateMany({ where: { sessionId }, data: { status: 'STOPPED' } });
     console.log(`[SessionGW] Session stopped: ${sessionId}`);
 
     if (closeError) {
@@ -378,12 +399,12 @@ export class SessionGateway {
   }
 
   async stopCreatorSessions(creatorId: string): Promise<void> {
-    await this.withCreatorLock(creatorId, async () => {
-      const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });
-      const results = await Promise.allSettled(sessions.map((session) => this.stopSession(session.sessionId)));
-      const failed = results.filter((result) => result.status === 'rejected');
-      if (failed.length) throw new Error(`Emergency stop completed with ${failed.length} session shutdown failure(s)`);
-    });
+    // Do not queue Emergency Stop behind a provider send that may never settle.
+    // The persisted safety state blocks queued/new commands; this sweep closes live handles directly.
+    const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });
+    const results = await Promise.allSettled(sessions.map((session) => this.stopSession(session.sessionId)));
+    const failed = results.filter((result) => result.status === 'rejected');
+    if (failed.length) throw new Error(`Emergency stop completed with ${failed.length} session shutdown failure(s)`);
   }
 
   async stopAll(): Promise<void> {
