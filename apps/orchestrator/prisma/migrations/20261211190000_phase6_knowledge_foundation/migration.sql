@@ -18,6 +18,7 @@ CREATE TABLE "KnowledgeSource" (
   CONSTRAINT "KnowledgeSource_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX "KnowledgeSource_id_creatorId_key" ON "KnowledgeSource"("id", "creatorId");
+CREATE UNIQUE INDEX "KnowledgeSource_creatorId_canonicalLocator_key" ON "KnowledgeSource"("creatorId", "canonicalLocator");
 CREATE INDEX "KnowledgeSource_creatorId_policyState_kind_idx" ON "KnowledgeSource"("creatorId", "policyState", "kind");
 ALTER TABLE "KnowledgeSource" ADD CONSTRAINT "KnowledgeSource_creatorId_fkey"
   FOREIGN KEY ("creatorId") REFERENCES "Creator"("id") ON DELETE CASCADE ON UPDATE CASCADE;
