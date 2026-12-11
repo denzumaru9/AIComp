@@ -55,3 +55,5 @@ Phase 3 is not production-complete until these items are implemented and tested:
 6. Independent security review and production configuration review.
 
 The current rate limiter is process-local. Production multi-instance deployments must replace it with a shared store such as Redis and add edge-level abuse protection. The app must run behind HTTPS in production.
+
+Verification branch note: CI is enabled for audit/* push events so this cumulative Phase 3 branch can be validated without changing main.
