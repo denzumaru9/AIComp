@@ -9,7 +9,7 @@ export function getAccessToken(): string {
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
-  if (token && onTokenRefresh) onTokenRefresh();
+  if (onTokenRefresh) onTokenRefresh();
 }
 
 export function registerTokenRefreshHandler(handler: (() => void) | null): void {
