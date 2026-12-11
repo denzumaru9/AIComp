@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Phase 6 database foundation committed; runtime services and CI validation pending  
+**Status:** Database foundation and first Creator-scoped text ingestion/search slice committed; CI validation pending  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
@@ -159,3 +159,21 @@ Audit performed against the Phase 6 branch before runtime changes:
 7. Ingestion remains synchronous/manual in the initial slice; the job table establishes bounded, idempotent state but does not imply a worker or autonomous ingestion queue.
 
 These decisions are implementation constraints, not a production approval. Independent human security review and the upstream Phase 3–4 gates remain mandatory.
+
+## 13. First runtime implementation slice
+
+The first runtime slice now provides:
+
+- `KnowledgeService.createTextRecord`: bounded plain-text input, strict field allowlist, SHA-256 content identity, deterministic overlapping chunks, Creator-scoped source/record/chunk/job writes, idempotency key handling, and transactional audit event.
+- `KnowledgeService.listRecords`: bounded Creator-scoped record listing.
+- `KnowledgeService.search`: parameterized PostgreSQL full-text search constrained to the authenticated Creator and approved sources, with a maximum of 10 results and persisted evidence references.
+- `KnowledgeService.deleteRecord`: Creator-qualified deletion with transactional audit event; database cascades remove dependent chunks and evidence.
+- Authenticated routes under `/creator/knowledge` for create, list, search, and record deletion. They reuse the existing `creator_context` read/manage permission boundary and authenticated identity.
+- Unit tests cover input allowlisting, content bounds, idempotent replay/conflict, Creator-scoped search/evidence, and cross-Creator deletion rejection.
+
+### Deliberate limitations
+
+- Only user-submitted plain text is accepted. No URL fetching, uploaded-file parsing, HTML/PDF/office parsing, browser, shell, external connector, or autonomous ingestion is enabled.
+- Search uses PostgreSQL's `simple` text configuration and is lexical, not semantic. It does not claim generative reasoning.
+- Evidence references are scoped to the Creator and preserve content hash, locator, and trust class.
+- These endpoints are not a production-readiness claim; independent security review and Phase 3–4 gates remain required.
