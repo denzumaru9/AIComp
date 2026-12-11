@@ -443,6 +443,7 @@ model KnowledgeSource {
   updatedAt        DateTime                  @updatedAt
 
   @@unique([id, creatorId])
+  @@unique([creatorId, canonicalLocator])
   @@index([creatorId, policyState, kind])
 }
 
