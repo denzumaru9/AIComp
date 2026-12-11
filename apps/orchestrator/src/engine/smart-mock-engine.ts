@@ -42,7 +42,7 @@ export class SmartMockEngine {
     const runId = generateRunId();
     const parsedIntent = this.parser.parse(prompt);
     const priorContext = this.context.get(sessionId);
-    const isFollowUp = /^(lanjut|lanjutkan|teruskan|perbaiki itu|kembangkan itu|bagaimana dengan itu|buat lebih baik|continue|go on|improve it)\\b/i.test(parsedIntent.normalized);
+    const isFollowUp = /^(lanjut|lanjutkan|teruskan|perbaiki itu|kembangkan itu|bagaimana dengan itu|buat lebih baik|continue|go on|improve it)\b/i.test(parsedIntent.normalized);
     const intent = isFollowUp && parsedIntent.category === 'general' && priorContext.lastCategory
       ? { ...parsedIntent, category: priorContext.lastCategory }
       : parsedIntent;
