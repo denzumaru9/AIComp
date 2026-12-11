@@ -105,6 +105,43 @@ describe('SessionGateway', () => {
   });
 
 
+  it('keeps the provider session open when transcript persistence fails', async () => {
+    const db = createDatabase();
+    db.conversation.findUnique.mockRejectedValueOnce(new Error('transcript database unavailable'));
+    const close = vi.fn().mockResolvedValue(undefined);
+    const handle = {
+      sessionId: 'transcript-failure-session',
+      configId: 'cea',
+      send: vi.fn().mockResolvedValue(undefined),
+      close,
+    };
+    const adapter = {
+      createSession: vi.fn().mockResolvedValue(handle),
+      listSessions: vi.fn().mockResolvedValue([]),
+      stop: vi.fn(),
+      stopAll: vi.fn().mockResolvedValue(undefined),
+    };
+    const eventBus = {
+      publish: vi.fn().mockResolvedValue(undefined),
+      publishStatus: vi.fn().mockResolvedValue(undefined),
+    };
+    const gateway = new SessionGateway(
+      adapter as unknown as import('../adapters/adapter.js').GatewayAdapter,
+      eventBus as unknown as EventBus,
+      db as unknown as PrismaClient,
+      60_000,
+    );
+
+    await gateway.createSession('transcript-failure', 'Start');
+    await expect(gateway.sendMessage('transcript-failure-session', 'Follow up'))
+      .rejects.toThrow('transcript database unavailable');
+
+    expect(gateway.hasSession('transcript-failure-session')).toBe(true);
+    expect(close).not.toHaveBeenCalled();
+    expect(handle.send).not.toHaveBeenCalled();
+    await gateway.stopAll();
+  });
+
   it('marks a session IDLE and releases its handle when provider send fails', async () => {
     const db = createDatabase();
     const close = vi.fn().mockResolvedValue(undefined);
