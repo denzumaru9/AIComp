@@ -132,6 +132,32 @@ export function validateMultidisciplinaryAssessment(
   knowledge: SpecialistKnowledge[],
 ): string[] {
   const issues: string[] = [];
+  if (!assessment || typeof assessment !== 'object' ||
+      !Array.isArray(assessment.selectedSpecialists) ||
+      !Array.isArray(assessment.perspectives) ||
+      !Array.isArray(assessment.blindSpots) ||
+      !Array.isArray(assessment.assumptions) ||
+      !Array.isArray(assessment.unknowns) ||
+      !Array.isArray(assessment.evidenceRefs) ||
+      !Array.isArray(assessment.limitations)) {
+    return ['assessment must contain all required array fields.'];
+  }
+  const stringArrays: Array<[string, unknown[]]> = [
+    ['selectedSpecialists', assessment.selectedSpecialists],
+    ['blindSpots', assessment.blindSpots],
+    ['assumptions', assessment.assumptions],
+    ['unknowns', assessment.unknowns],
+    ['evidenceRefs', assessment.evidenceRefs],
+    ['limitations', assessment.limitations],
+  ];
+  for (const [field, values] of stringArrays) {
+    if (values.some((value) => typeof value !== 'string' || value.trim().length === 0)) {
+      issues.push(`${field} must contain only non-empty strings.`);
+    }
+  }
+  if (assessment.unknowns.length === 0) issues.push('unknowns must explicitly report at least one uncertainty.');
+  if (assessment.limitations.length === 0) issues.push('limitations must explicitly report the heuristic boundary.');
+  if (issues.length > 0) return issues;
   const known = new Set(knowledge.map((item) => item.id));
   const allowed = new Set<ReasoningPerspective>(['PRODUCT', 'ENGINEERING', 'SECURITY', 'OPERATIONS', 'QUALITY']);
   const perspectiveIds = assessment.perspectives.map((item) => item.perspective);
