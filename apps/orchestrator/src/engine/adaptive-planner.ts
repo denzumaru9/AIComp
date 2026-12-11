@@ -13,16 +13,17 @@ export const DEFAULT_INTELLIGENCE_BUDGET: IntelligenceBudget = {
   maxContextItems: 20,
 };
 
-const ROLE_MAP: Array<{ pattern: RegExp; agent: string; capability: string }> = [
-  { pattern: /database|basis data|sql|postgres|query/i, agent: 'dba-engineer', capability: 'database' },
-  { pattern: /keamanan|security|vulnerability/i, agent: 'security-engineer', capability: 'security' },
-  { pattern: /audit|periksa|review|analisis|inspect/i, agent: 'code-review-engineer', capability: 'review' },
-  { pattern: /buat|bangun|build|develop|implement|perbaiki|fix/i, agent: 'technical-architect', capability: 'architecture' },
-  { pattern: /tampilan|desain|ui|ux|frontend/i, agent: 'frontend-engineer', capability: 'frontend' },
-  { pattern: /uji|test|verifikasi|verify/i, agent: 'qa-tester', capability: 'quality_assurance' },
-  { pattern: /jelaskan|uraikan|explain|rangkuman/i, agent: 'product-manager', capability: 'analysis_and_communication' },
-  { pattern: /bandingkan|compare|rekomendasi/i, agent: 'business-analyst', capability: 'analysis' },
-];
+const ROLE_MAP: Record<string, { pattern: RegExp; agent: string; capability: string }> = {
+  inspect: { pattern: /database|basis data|sql|postgres|query/i, agent: 'dba-engineer', capability: 'database' },
+  inspectDefault: { pattern: /./, agent: 'code-review-engineer', capability: 'review' },
+  security: { pattern: /./, agent: 'security-engineer', capability: 'security' },
+  create: { pattern: /tampilan|desain|ui|ux|frontend/i, agent: 'frontend-engineer', capability: 'frontend' },
+  createDefault: { pattern: /./, agent: 'technical-architect', capability: 'architecture' },
+  improve: { pattern: /database|basis data|sql|postgres/i, agent: 'dba-engineer', capability: 'database' },
+  explain: { pattern: /./, agent: 'product-manager', capability: 'analysis_and_communication' },
+  compare: { pattern: /./, agent: 'business-analyst', capability: 'analysis' },
+  test: { pattern: /./, agent: 'qa-tester', capability: 'quality_assurance' },
+};
 
 export interface PlannerOptions {
   budget?: Partial<IntelligenceBudget>;
@@ -38,9 +39,18 @@ export class AdaptivePlanner {
     const goals = intent.goals.slice(0, Math.max(1, budget.maxWorkPackages - 1));
     goals.forEach((goal, index) => {
       const source = `${goal.description} ${goal.desiredOutcome} ${intent.normalizedRequest}`;
-      const role = ROLE_MAP.find((item) => item.pattern.test(source));
+      const goalType = goal.id.split('-')[0];
+      const role = goalType === 'inspect'
+        ? (ROLE_MAP.inspect.pattern.test(source) ? ROLE_MAP.inspect : ROLE_MAP.inspectDefault)
+        : goalType === 'create'
+          ? (ROLE_MAP.create.pattern.test(source) ? ROLE_MAP.create : ROLE_MAP.createDefault)
+          : goalType === 'improve'
+            ? (ROLE_MAP.improve.pattern.test(source) ? ROLE_MAP.improve : ROLE_MAP.createDefault)
+            : ROLE_MAP[goalType] ?? ROLE_MAP.inspectDefault;
+      const securityRole = /keamanan|security|vulnerability/i.test(source) ? ROLE_MAP.security : undefined;
+      const selectedRole = securityRole ?? role;
       const preferred = index === 0 && options.targetAgent && this.knowledge.has(options.targetAgent)
-        ? options.targetAgent : role?.agent;
+        ? options.targetAgent : selectedRole.agent;
       const assignedAgentId = preferred && this.knowledge.has(preferred)
         ? preferred : this.fallbackAgent(source);
       const taskId = `wp-${index + 1}`;
@@ -51,7 +61,7 @@ export class AdaptivePlanner {
         objective: goal.description,
         deliverable: goal.desiredOutcome,
         inputRefs: [`request:${intent.requestId}`, `goal:${goal.id}`],
-        requiredCapabilities: [role?.capability ?? 'general_analysis'],
+        requiredCapabilities: [selectedRole.capability],
         ...(assignedAgentId ? { assignedAgentId } : {}),
         dependsOn: dependencies,
         acceptanceCriteria: [
@@ -67,7 +77,7 @@ export class AdaptivePlanner {
       });
     });
 
-    if (tasks.length > 1 && this.knowledge.has('qa-tester') && tasks.length < budget.maxWorkPackages) {
+    if (tasks.length > 1 && budget.maxPlanningDepth >= 2 && this.knowledge.has('qa-tester') && tasks.length < budget.maxWorkPackages) {
       tasks.push({
         id: `wp-${tasks.length + 1}`,
         objective: 'Memeriksa konsistensi seluruh deliverable',
