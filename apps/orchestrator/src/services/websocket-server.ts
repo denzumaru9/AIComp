@@ -1,0 +1,241 @@
+import { Server as SocketServer } from 'socket.io';
+import type { Server as HttpServer } from 'http';
+import type { AgentEvent } from '@aicomp/shared';
+import { REDIS_CHANNELS, REDIS_STREAMS } from '@aicomp/shared';
+import type { EventBus } from './event-bus.js';
+import type { SessionGateway } from './session-gateway.js';
+import type { PrismaClient } from '@prisma/client';
+import { timingSafeEqual } from 'node:crypto';
+import { AGENT_ROLE_MAP } from '@aicomp/shared';
+
+export class WebSocketServer {
+  private io: SocketServer;
+  private sessionGateway: SessionGateway | null = null;
+  private db: PrismaClient | null = null;
+
+  constructor(
+    httpServer: HttpServer,
+    private eventBus: EventBus,
+  ) {
+    this.io = new SocketServer(httpServer, {
+      cors: {
+        origin: ['http://localhost:3000', 'http://localhost:3001', /^https:\/\/.*\.app\.github\.dev$/],
+        methods: ['GET', 'POST'],
+      },
+      maxHttpBufferSize: 1024 * 1024,
+    });
+
+    const accessToken = process.env.AICOMP_ACCESS_TOKEN;
+    if (accessToken) {
+      this.io.use((socket, next) => {
+        const supplied = String(socket.handshake.auth?.token ?? '');
+        const expectedBuffer = Buffer.from(accessToken);
+        const suppliedBuffer = Buffer.from(supplied);
+        if (suppliedBuffer.length !== expectedBuffer.length || !timingSafeEqual(suppliedBuffer, expectedBuffer)) {
+          next(new Error('Unauthorized'));
+          return;
+        }
+        next();
+      });
+    }
+
+    this.setupHandlers();
+  }
+
+  /** Attach session gateway for routing chat messages */
+  setSessionGateway(sg: SessionGateway): void {
+    this.sessionGateway = sg;
+  }
+
+  /** Attach DB for sending agent status snapshots on connect */
+  setDb(db: PrismaClient): void {
+    this.db = db;
+  }
+
+  private setupHandlers(): void {
+    this.io.on('connection', async (socket) => {
+      console.log(`[WS] Client connected: ${socket.id}`);
+
+      // Send recent event history on connect
+      try {
+        const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 50);
+        socket.emit('event:history', history);
+      } catch {
+        // Redis might not have stream yet
+      }
+
+      // Send current agent statuses from DB so the UI is immediately up-to-date
+      if (this.db) {
+        try {
+          const agents = await this.db.agent.findMany({
+            select: { configId: true, status: true },
+          });
+          socket.emit('agent:status-snapshot', agents);
+        } catch {
+          // Best effort
+        }
+      }
+
+      // Send active session list on connect
+      if (this.sessionGateway) {
+        try {
+          const sessions = await this.sessionGateway.listSessions();
+          socket.emit('session:list', sessions);
+        } catch {
+          // Best effort
+        }
+      }
+
+      // Handle user chat messages — route to SessionGateway
+      socket.on('chat:message', async (data: {
+        content: string;
+        sessionId?: string;
+        projectName?: string;
+        targetAgent?: string;
+      }) => {
+        if (!data || typeof data.content !== 'string' || !data.content.trim() || data.content.length > 10000) {
+          socket.emit('chat:error', { message: 'Message must contain 1–10000 characters' });
+          return;
+        }
+        if (data.sessionId !== undefined && (typeof data.sessionId !== 'string' || !data.sessionId.trim())) {
+          socket.emit('chat:error', { message: 'Invalid session ID' });
+          return;
+        }
+        if (data.projectName !== undefined && (typeof data.projectName !== 'string' || data.projectName.length > 120)) {
+          socket.emit('chat:error', { message: 'Project name must be 120 characters or fewer' });
+          return;
+        }
+        if (data.targetAgent && !AGENT_ROLE_MAP.has(data.targetAgent)) {
+          socket.emit('chat:error', { message: 'Unknown target agent' });
+          return;
+        }
+        console.log(`[WS] Chat message (session: ${data.sessionId ?? 'new'}, project: ${data.projectName ?? 'default'}): ${data.content.slice(0, 80)}`);
+
+        // Broadcast user message to all clients immediately
+        this.io.emit('chat:user-message', data);
+
+        if (!this.sessionGateway) {
+          socket.emit('chat:error', { message: 'Session gateway not available' });
+          return;
+        }
+
+        try {
+          if (data.sessionId) {
+            // Send to existing session
+            await this.sessionGateway.sendMessage(data.sessionId, data.content, data.targetAgent);
+          } else {
+  // Create a new session
+  const projectName = data.projectName ?? 'default';
+  const sessionId = await this.sessionGateway.createSession(projectName, data.content, data.targetAgent);
+  socket.emit('session:created', { sessionId, projectName });
+}
+        } catch (err) {
+          console.error('[WS] Error routing message:', err);
+          socket.emit('chat:error', { message: 'Failed to process message' });
+        }
+      });
+
+      // Session management events
+      socket.on('session:create', async (data: { projectName: string; message?: string }) => {
+        if (!data || typeof data.projectName !== 'string' || !data.projectName.trim() || data.projectName.length > 120 || (data.message !== undefined && (typeof data.message !== 'string' || data.message.length > 10000))) {
+          socket.emit('chat:error', { message: 'Project name must contain 1–120 characters' });
+          return;
+        }
+        if (!this.sessionGateway) {
+          socket.emit('chat:error', { message: 'Session gateway not available' });
+          return;
+        }
+        try {
+          const sessionId = await this.sessionGateway.createSession(data.projectName, data.message ?? 'Hello');
+          socket.emit('session:created', { sessionId, projectName: data.projectName });
+        } catch (err) {
+          console.error('[WS] Error creating session:', err);
+          socket.emit('chat:error', { message: 'Failed to create session' });
+        }
+      });
+
+      socket.on('session:switch', async (data: { sessionId: string }) => {
+        if (!data || typeof data.sessionId !== 'string' || !data.sessionId.trim()) {
+          socket.emit('chat:error', { message: 'A valid session ID is required' });
+          return;
+        }
+        if (!this.sessionGateway) {
+          socket.emit('chat:error', { message: 'Session gateway not available' });
+          return;
+        }
+        try {
+          if (await this.sessionGateway.hasStoredSession(data.sessionId)) {
+            socket.emit('session:switched', { sessionId: data.sessionId });
+          } else {
+            socket.emit('chat:error', { message: `Session ${data.sessionId} not found` });
+          }
+        } catch (err) {
+          console.error('[WS] Error switching session:', err);
+          socket.emit('chat:error', { message: 'Failed to switch session' });
+        }
+      });
+
+      socket.on('session:stop', async (data: { sessionId: string }) => {
+        if (!data || typeof data.sessionId !== 'string' || !data.sessionId.trim()) {
+          socket.emit('chat:error', { message: 'A valid session ID is required' });
+          return;
+        }
+        if (!this.sessionGateway) {
+          socket.emit('chat:error', { message: 'Session gateway not available' });
+          return;
+        }
+        try {
+          await this.sessionGateway.stopSession(data.sessionId);
+          socket.emit('session:stopped', { sessionId: data.sessionId });
+        } catch (err) {
+          console.error('[WS] Error stopping session:', err);
+          socket.emit('chat:error', { message: `Failed to stop session ${data.sessionId}` });
+        }
+      });
+
+      socket.on('session:list', async () => {
+        if (!this.sessionGateway) {
+          socket.emit('session:list', []);
+          return;
+        }
+        const sessions = await this.sessionGateway.listSessions();
+        socket.emit('session:list', sessions);
+      });
+
+      // Remote terminal launch is intentionally unsupported in Codespaces/web clients.
+      // Users should open the integrated Codespaces terminal directly.
+      socket.on('session:open-terminal', () => {
+        socket.emit('chat:error', {
+          message: 'Terminal launch is not available from the browser. Open the Codespaces Terminal tab instead.',
+        });
+      });
+
+      socket.on('disconnect', () => {
+        console.log(`[WS] Client disconnected: ${socket.id}`);
+      });
+    });
+
+    // Subscribe to Redis events and relay to all connected clients
+    this.eventBus.subscribe(REDIS_CHANNELS.EVENTS, (event: AgentEvent) => {
+      this.io.emit('agent:event', event);
+    }).catch((error) => {
+      console.error('[WS] Failed to subscribe to Redis events:', error);
+    });
+  }
+
+  /** Broadcast an event to all connected clients */
+  broadcast(eventName: string, data: unknown): void {
+    this.io.emit(eventName, data);
+  }
+
+  /** Get count of connected clients */
+  get clientCount(): number {
+    return this.io.engine.clientsCount;
+  }
+
+  close(): Promise<void> {
+    return new Promise((resolve) => {
+      this.io.close(() => resolve());
+    });
+  }
+}
