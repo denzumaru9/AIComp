@@ -115,7 +115,7 @@ describe('MultidisciplinaryReasoner', () => {
       ...result,
       perspectives: [...result.perspectives.slice(0, -1), result.perspectives[0]],
     };
-    const inconsistentBlindSpots = { ...result, blindSpots: [] };
+    const inconsistentBlindSpots = { ...result, blindSpots: ['PRODUCT'] };
     expect(isKnownSpecialistAssessment(invalidMode as never, knowledge.list())).toBe(false);
     expect(isKnownSpecialistAssessment(duplicatePerspective as never, knowledge.list())).toBe(false);
     expect(isKnownSpecialistAssessment(inconsistentBlindSpots, knowledge.list())).toBe(false);
