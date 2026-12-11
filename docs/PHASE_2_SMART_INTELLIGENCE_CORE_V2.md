@@ -42,7 +42,6 @@ See `docs/SMART_INTELLIGENCE_CORE_V2.md` for the technical architecture and impl
 ## Acceptance evidence
 
 - Historical Phase 2 CI: [run 48744280314](https://github.com/denzumaru9/AIComp/actions/runs/48744280314), head `340ff7d33a742170bc0ebf7a4ddef135742a80ad`; all workflow steps completed successfully. The PR verification record reports 44 tests across 8 test files.
-- The current Phase 2 branch CI is being re-run after the audit fixes; do not treat the historical run as verification of later commits.
 
 ## Audit findings and remediation (2026-12-12)
 
@@ -50,3 +49,7 @@ See `docs/SMART_INTELLIGENCE_CORE_V2.md` for the technical architecture and impl
 - **Regression test added:** a two-goal request with `maxWorkPackages: 2` must preserve both goals, omit the extra QA package, and pass plan validation.
 - **Fixed:** CI push/PR branch filters now include `phase-**`, so direct pushes and stacked pull requests for phase branches are covered as well as `main` and `audit/**`.
 - **Current verification:** run [48841396523](https://github.com/denzumaru9/AIComp/actions/runs/48841396523) is running against head `9e17f113fa052f28e87f431dcd715c1063bb4e3f`. Its result is pending; this document does not claim the new changes passed.
+
+- **Latest verification: PASS.** [GitHub Actions run #48841487619](https://github.com/denzumaru9/AIComp/actions/runs/48841487619) completed successfully on exact audited head `584ad6295b2cf76967dde0a3bca0c6a51c58fbc2`.
+- All workflow steps passed: dependency install, Prisma generation and validation, workspace typecheck, orchestrator tests (**45 tests across 8 files**), workspace build, database migrations, and orchestrator health smoke test.
+- This verifies the cumulative Phase 0–2 branch state. It does not waive independent review or imply production readiness, generative AI, or real tool execution.
