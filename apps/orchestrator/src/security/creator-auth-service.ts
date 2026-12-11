@@ -11,6 +11,7 @@ import {
   generateRecoveryCode,
   generateTotpSecret,
   verifyTotpCode,
+  constantTimeEqualString,
   type AccessTokenClaims,
 } from './crypto.js';
 
@@ -54,16 +55,18 @@ export class CreatorAuthService {
     private readonly db: PrismaClient,
     private readonly secret: string,
     private readonly allowPublicRegistration = false,
+    private readonly bootstrapToken?: string,
   ) {
     if (secret.length < 32) throw new Error('AICOMP_AUTH_SECRET must contain at least 32 characters');
   }
 
   async isRegistrationOpen(): Promise<boolean> {
-    if (this.allowPublicRegistration) return true;
-    return (await this.db.creator.count()) === 0;
+    const creatorCount = await this.db.creator.count();
+    if (creatorCount === 0) return Boolean(this.bootstrapToken);
+    return this.allowPublicRegistration;
   }
 
-  async register(input: { email: string; displayName: string; password: string }): Promise<AuthTokens> {
+  async register(input: { email: string; displayName: string; password: string; bootstrapToken?: string }): Promise<AuthTokens> {
     const email = input.email.trim().toLowerCase();
     const displayName = input.displayName.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
@@ -82,7 +85,11 @@ export class CreatorAuthService {
     try {
       const registration = await this.db.$transaction(async (tx) => {
         const existingCreatorCount = await tx.creator.count();
-        if (existingCreatorCount > 0 && !this.allowPublicRegistration) {
+        if (existingCreatorCount === 0) {
+          if (!this.bootstrapToken || !input.bootstrapToken || !constantTimeEqualString(input.bootstrapToken, this.bootstrapToken)) {
+            throw new AuthError('A valid creator bootstrap token is required for the first account', 403);
+          }
+        } else if (!this.allowPublicRegistration) {
           throw new AuthError('Creator registration is closed after the first owner account is created', 403);
         }
         const created = await tx.creator.create({
