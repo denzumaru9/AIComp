@@ -4,7 +4,7 @@ import { AuthError } from '../security/creator-auth-service.js';
 import { CreatorIntelligenceService } from './creator-intelligence-service.js';
 
 function database() {
-  return {
+  const db: any = {
     creatorProfile: { findUnique: vi.fn(), upsert: vi.fn().mockResolvedValue({ id: 'profile-a' }) },
     creatorGoal: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 0 }), deleteMany: vi.fn().mockResolvedValue({ count: 0 }), findFirst: vi.fn() },
     creatorConstraint: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 0 }), deleteMany: vi.fn().mockResolvedValue({ count: 0 }), findFirst: vi.fn() },
@@ -12,6 +12,8 @@ function database() {
     creatorMemory: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 0 }), findFirst: vi.fn() },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
+  db.$transaction = vi.fn(async (operation: (tx: any) => Promise<unknown>) => operation(db));
+  return db;
 }
 
 describe('Creator Intelligence ownership boundaries', () => {
