@@ -11,6 +11,7 @@ function createDatabase() {
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findUnique: vi.fn().mockResolvedValue(null),
+      findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
     },
     agent: {
@@ -273,6 +274,17 @@ describe('SessionGateway', () => {
 
     await expect(gateway.sendMessage('missing-session', 'Hello'))
       .rejects.toThrow('Session is not available: missing-session');
+    await gateway.stopAll();
+  });
+  it('enforces creator ownership when checking and listing sessions', async () => {
+    const db = createDatabase();
+    db.session.findFirst.mockResolvedValueOnce({ status: 'ACTIVE' }).mockResolvedValueOnce(null);
+    const gateway = new SessionGateway(new MockAdapter(), { publish: vi.fn(), publishStatus: vi.fn() } as unknown as EventBus, db as unknown as PrismaClient, 60_000);
+    expect(await gateway.hasStoredSession('owned-session', 'creator-a')).toBe(true);
+    expect(db.session.findFirst).toHaveBeenCalledWith({ where: { sessionId: 'owned-session', creatorId: 'creator-a' }, select: { status: true } });
+    expect(await gateway.hasStoredSession('other-session', 'creator-a')).toBe(false);
+    await gateway.listSessions('creator-a');
+    expect(db.session.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: { not: 'STOPPED' }, creatorId: 'creator-a' } }));
     await gateway.stopAll();
   });
 });
