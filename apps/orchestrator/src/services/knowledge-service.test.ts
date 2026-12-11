@@ -18,6 +18,10 @@ function database() {
     knowledgeSource: {
       create: vi.fn().mockResolvedValue({ id: 'source-a', creatorId: 'creator-a', policyState: 'APPROVED' }),
       findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+      findFirst: vi.fn().mockResolvedValue(null),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     knowledgeRecord: {
       create: vi.fn().mockImplementation(async ({ data }: any) => ({
@@ -267,6 +271,51 @@ describe('KnowledgeService Creator boundaries', () => {
         outcome: 'success',
       }),
     });
+  });
+
+  it('lists only Creator-owned knowledge sources and audits the listing', async () => {
+    const db = database();
+    db.knowledgeSource.findMany.mockResolvedValue([{ id: 'source-a', creatorId: 'creator-a' }]);
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.listSources('creator-a', 7);
+
+    expect(result).toEqual([{ id: 'source-a', creatorId: 'creator-a' }]);
+    expect(db.knowledgeSource.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { creatorId: 'creator-a' },
+      take: 7,
+    }));
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ creatorId: 'creator-a', action: 'knowledge.sources.list' }),
+    });
+  });
+
+  it('updates source policy only within the authenticated Creator and audits it', async () => {
+    const db = database();
+    db.knowledgeSource.updateMany.mockResolvedValue({ count: 1 });
+    db.knowledgeSource.findFirst.mockResolvedValue({
+      id: 'source-a', policyState: 'PAUSED',
+    });
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.updateSourcePolicy('creator-a', 'source-a', 'PAUSED');
+
+    expect(result).toMatchObject({ id: 'source-a', policyState: 'PAUSED' });
+    expect(db.knowledgeSource.updateMany).toHaveBeenCalledWith({
+      where: { id: 'source-a', creatorId: 'creator-a' },
+      data: { policyState: 'PAUSED' },
+    });
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'knowledge.source.policy.update' }),
+    });
+  });
+
+  it('does not delete another Creator knowledge source', async () => {
+    const db = database();
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    await expect(service.deleteSource('creator-a', 'source-owned-by-b')).rejects.toBeInstanceOf(AuthError);
+    expect(db.knowledgeSource.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'source-owned-by-b', creatorId: 'creator-a' },
+    });
+    expect(db.securityAuditLog.create).not.toHaveBeenCalled();
   });
 
   it('rejects invalid search bounds and empty search text', async () => {
