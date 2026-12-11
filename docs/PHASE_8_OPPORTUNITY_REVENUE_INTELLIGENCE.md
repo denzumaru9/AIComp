@@ -22,10 +22,9 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - The supplied demand count, fit, readiness, and qualitative revenue potential remain inputs that require human substantiation; linked/current/approved provenance does not establish that a claim is true.
 
 ## Verification checkpoint
-- Earlier baseline run `48843429542` passed on source commit `8ecb45e094297dbb557673b15f6218adfe84fe47` (27 test files / 216 tests, Prisma validation, migrations, typecheck, build, and mock health smoke test). This predates evidence-provenance work.
-- Run `48844291555` failed on commit `0a7796efe880c19a5f7ca2e4c0d829957d734d73`: Prisma generation/validation, typecheck, and migrations passed; orchestrator tests exposed a misplaced test mock.
-- The mock was corrected in commit `9581a871e3b6db825601f7f4fcfa6173646c84d1`. Run `48844840788` is checking that exact commit; do not treat it as passed until all steps complete successfully.
-- This documentation update will trigger another CI run.
+- CI run `48845074877` passed on commit `f117e5202d67e2bb2581494e8416edc460682052`. Prisma generation and validation, workspace typecheck, integration migrations, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
+- The human-review annotation and evidence-quality implementation is newer than that passing commit. Its migration, service, HTTP route, and tests require a fresh CI run before this extension can be considered verified.
+- Earlier failure `48844291555` exposed a misplaced test mock; the mock was corrected. The later complete passing run above confirms the evidence-provenance baseline, not the new review extension.
 
 ## Deliberate limitations
 - This is deterministic triage, not generative AI, live market research, a revenue forecast, or a guarantee of income.
