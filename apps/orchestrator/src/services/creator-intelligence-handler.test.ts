@@ -124,6 +124,25 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
   });
 
+  it('allows the Idempotency-Key header in knowledge-ingestion CORS preflight', async () => {
+    const auth = {
+      authenticate: vi.fn(),
+      requirePermission: vi.fn(),
+    } as unknown as CreatorAuthService;
+    const base = await start(auth, {} as CreatorIntelligenceService, {});
+    const response = await fetch(`${base}/creator/knowledge`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://localhost:3000',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type,idempotency-key',
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-headers')).toContain('Idempotency-Key');
+    expect(auth.authenticate).not.toHaveBeenCalled();
+  });
+
   it('requires an idempotency key before accepting knowledge ingestion', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
