@@ -105,6 +105,45 @@ describe('SessionGateway', () => {
   });
 
 
+  it('marks a session IDLE and releases its handle when provider send fails', async () => {
+    const db = createDatabase();
+    const close = vi.fn().mockResolvedValue(undefined);
+    const handle = {
+      sessionId: 'send-failure-session',
+      configId: 'cea',
+      send: vi.fn().mockRejectedValue(new Error('provider process exited')),
+      close,
+    };
+    const adapter = {
+      createSession: vi.fn().mockResolvedValue(handle),
+      listSessions: vi.fn().mockResolvedValue([]),
+      stop: vi.fn(),
+      stopAll: vi.fn().mockResolvedValue(undefined),
+    };
+    const eventBus = {
+      publish: vi.fn().mockResolvedValue(undefined),
+      publishStatus: vi.fn().mockResolvedValue(undefined),
+    };
+    const gateway = new SessionGateway(
+      adapter as unknown as import('../adapters/adapter.js').GatewayAdapter,
+      eventBus as unknown as EventBus,
+      db as unknown as PrismaClient,
+      60_000,
+    );
+
+    await gateway.createSession('send-failure', 'Start');
+    await expect(gateway.sendMessage('send-failure-session', 'Follow up'))
+      .rejects.toThrow('provider process exited');
+
+    expect(gateway.hasSession('send-failure-session')).toBe(false);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(db.session.updateMany).toHaveBeenCalledWith({
+      where: { sessionId: 'send-failure-session', status: 'ACTIVE' },
+      data: { status: 'IDLE' },
+    });
+    await gateway.stopAll();
+  });
+
   it('persists STOPPED and removes the session even when adapter close fails', async () => {
     const db = createDatabase();
     const close = vi.fn().mockRejectedValue(new Error('provider close failed'));
