@@ -155,15 +155,26 @@ export class KnowledgeService {
 
   async listRecords(creatorId: string, limit = 20) {
     const take = Number.isInteger(limit) ? Math.max(1, Math.min(50, limit)) : 20;
-    return this.db.knowledgeRecord.findMany({
-      where: { creatorId, source: { creatorId, policyState: 'APPROVED' } },
-      select: {
-        id: true, sourceId: true, title: true, contentType: true, language: true,
-        contentHash: true, version: true, freshnessState: true, retrievedAt: true,
-        indexedAt: true, _count: { select: { chunks: true } },
-      },
-      orderBy: { retrievedAt: 'desc' },
-      take,
+    return this.db.$transaction(async (tx) => {
+      const records = await tx.knowledgeRecord.findMany({
+        where: { creatorId, source: { creatorId, policyState: 'APPROVED' } },
+        select: {
+          id: true, sourceId: true, title: true, contentType: true, language: true,
+          contentHash: true, version: true, freshnessState: true, retrievedAt: true,
+          indexedAt: true, _count: { select: { chunks: true } },
+        },
+        orderBy: { retrievedAt: 'desc' },
+        take,
+      });
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId,
+          action: 'knowledge.records.list',
+          outcome: 'success',
+          metadata: { resultCount: records.length, limit: take },
+        },
+      });
+      return records;
     });
   }
 
@@ -197,8 +208,6 @@ export class KnowledgeService {
       LIMIT ${limit}
     `;
 
-    if (!rows.length) return { query, results: [] };
-
     const references = await this.db.$transaction(async (tx) => {
       const created = [];
       for (const row of rows) {
@@ -219,7 +228,7 @@ export class KnowledgeService {
           creatorId,
           action: 'knowledge.search',
           outcome: 'success',
-          metadata: { resultCount: rows.length },
+          metadata: { resultCount: rows.length, queryHash: hash(query) },
         },
       });
       return created;
