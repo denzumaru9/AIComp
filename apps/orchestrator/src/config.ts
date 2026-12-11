@@ -41,6 +41,7 @@ const envSchema = z.object({
   AICOMP_ORCHESTRATOR_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   AICOMP_HOOK_SECRET: z.string().min(32).optional(),
   AICOMP_ACCESS_TOKEN: z.string().min(16).optional(),
+  AICOMP_AUTH_SECRET: z.string().min(32),
 });
 
 export type Config = z.infer<typeof envSchema>;
