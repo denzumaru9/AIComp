@@ -14,6 +14,7 @@ function requestHash(title: string, content: string, language: string | null = n
 
 function database() {
   let evidenceSequence = 0;
+  const evidenceReferences = new Map<string, any>();
   const db: any = {
     knowledgeSource: {
       create: vi.fn().mockResolvedValue({ id: 'source-a', creatorId: 'creator-a', policyState: 'APPROVED' }),
@@ -39,7 +40,14 @@ function database() {
       create: vi.fn().mockResolvedValue({ id: 'job-a' }),
     },
     evidenceReference: {
-      upsert: vi.fn().mockImplementation(async ({ create }: any) => ({ id: `evidence-${++evidenceSequence}`, ...create })),
+      upsert: vi.fn().mockImplementation(async ({ where, create }: any) => {
+        const key = JSON.stringify(where);
+        const existing = evidenceReferences.get(key);
+        if (existing) return existing;
+        const reference = { id: `evidence-${++evidenceSequence}`, ...create };
+        evidenceReferences.set(key, reference);
+        return reference;
+      }),
     },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
     $queryRaw: vi.fn().mockResolvedValue([]),
@@ -253,6 +261,23 @@ describe('KnowledgeService Creator boundaries', () => {
     expect(db.securityAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ creatorId: 'creator-a', action: 'knowledge.search' }),
     });
+  });
+
+  it('reuses the same evidence reference across repeated searches', async () => {
+    const db = database();
+    db.$queryRaw.mockResolvedValue([{
+      id: 'chunk-a', recordId: 'record-a', title: 'Notes', sourceId: 'source-a',
+      version: 2, freshnessState: 'CURRENT', retrievedAt: new Date('2026-12-11T00:00:00.000Z'), locator: 'text:0',
+      content: 'Evidence about the requested topic.', contentHash: 'hash-a',
+      trustClass: 'USER_SUPPLIED', rank: 0.5,
+    }]);
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const first = await service.search('creator-a', 'requested topic', 3);
+    const second = await service.search('creator-a', 'requested topic', 3);
+
+    expect(first.results[0]!.evidenceReference.id).toBe('evidence-1');
+    expect(second.results[0]!.evidenceReference.id).toBe('evidence-1');
+    expect(db.evidenceReference.upsert).toHaveBeenCalledTimes(2);
   });
 
   it('does not disclose or delete records outside the authenticated Creator', async () => {
