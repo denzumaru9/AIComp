@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Database foundation and Creator-scoped text ingestion/search/list/delete slice implemented; latest CI validation pending  
+**Status:** Initial Creator-scoped text ingestion/search/list/delete slice implemented; CI passed on commit `54f84d8`. Follow-up hardening and remaining acceptance work are in progress.  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
