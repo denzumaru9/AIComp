@@ -166,7 +166,7 @@ export function createCreatorIntelligenceHandler(
         send(res, 200, await knowledge.search(identity.creatorId, url.searchParams.get('q'), url.searchParams.get('limit') ?? undefined));
         return true;
       }
-      const knowledgeRecord = path.match(/^\\/creator\\/knowledge\\/records\\/([^/]+)$/);
+      const knowledgeRecord = path.match(/^\/creator\/knowledge\/records\/([^/]+)$/);
       if (knowledgeRecord && method === 'DELETE') {
         if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
         await knowledge.deleteRecord(identity.creatorId, decodeURIComponent(knowledgeRecord[1]!));
