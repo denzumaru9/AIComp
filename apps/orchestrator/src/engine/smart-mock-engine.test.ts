@@ -114,5 +114,6 @@ describe('SmartMock Engine components', () => {
     await engine.execute('Audit database', 'context-follow-up', async () => undefined);
     await engine.execute('lanjutkan', 'context-follow-up', async (event) => { if (event.data.text) followUp.push(event.data.text); });
     expect(followUp.join(' ')).toContain('Kategori: database');
+    expect(followUp.join(' ')).toContain('dba-engineer');
   });
 });

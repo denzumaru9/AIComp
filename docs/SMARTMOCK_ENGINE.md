@@ -5,7 +5,7 @@ SmartMock is a deterministic, local workflow simulator. It is not an LLM and doe
 ## Pipeline
 
 1. **IntentParser** normalizes the request and classifies its broad domain, goals, and explicit constraints using deterministic rules.
-2. **ContextManager** keeps a bounded in-memory history per session. Context is isolated by session ID, cleared when a mock session closes, and is not durable across process restarts.
+2. **ContextManager** keeps a bounded in-memory history per session. Context is isolated by session ID, reused for recognized follow-up requests, bounded with least-recently-used eviction, and not durable across process restarts.
 3. **KnowledgeRegistry** builds a read-only specialist index from `@aicomp/shared` agent definitions.
 4. **AgentRouter** ranks specialists using domain hints and profile keyword overlap. An explicit valid specialist target takes precedence.
 5. **TaskPlanner** turns the parsed request and routing decision into a small dependency-aware task plan with acceptance criteria.

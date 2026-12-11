@@ -46,7 +46,11 @@ export class SmartMockEngine {
     const intent = isFollowUp && parsedIntent.category === 'general' && priorContext.lastCategory
       ? { ...parsedIntent, category: priorContext.lastCategory }
       : parsedIntent;
-    const routing = this.router.route(intent, targetAgent);
+    const previousAgents = priorContext.turns[priorContext.turns.length - 1]?.selectedAgents
+      .filter((agentId) => this.knowledge.has(agentId)) ?? [];
+    const routing = isFollowUp && !targetAgent && previousAgents.length > 0
+      ? { agentIds: previousAgents.slice(0, 4), scores: {}, rationale: ['Melanjutkan spesialis dari konteks sesi sebelumnya.'] }
+      : this.router.route(intent, targetAgent);
     const plan = this.planner.create(intent, routing);
     const validation = this.rules.validate(plan);
     let seq = 0;
