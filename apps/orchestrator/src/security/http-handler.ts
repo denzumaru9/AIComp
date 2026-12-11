@@ -47,8 +47,9 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 
 function setRefreshCookie(res: ServerResponse, token: string | null) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  const sameSite = process.env.NODE_ENV === 'production' ? 'None' : 'Lax';
   const cookie = token
-    ? `${REFRESH_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=2592000${secure}`
+    ? `${REFRESH_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=${sameSite}; Path=/auth; Max-Age=2592000${secure}`
     : `${REFRESH_COOKIE}=; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=0${secure}`;
   res.setHeader('Set-Cookie', cookie);
 }
@@ -82,7 +83,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
     if (!url.pathname.startsWith('/auth/') && !url.pathname.startsWith('/security/')) return false;
 
     const origin = req.headers.origin;
-    const allowedOrigin = !origin || origin === 'http://localhost:3000' || origin === 'http://localhost:3001' || /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin);
+    const allowedOrigin = !origin || origin === process.env.AICOMP_WEB_ORIGIN || origin === 'http://localhost:3000' || origin === 'http://localhost:3001' || /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin);
     if (!allowedOrigin) { send(res, 403, { error: 'Origin is not allowed' }); return true; }
     if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -102,7 +103,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
         const body = await readBody(req);
         const email = typeof body.email === 'string' ? body.email : '';
         const ip = req.socket.remoteAddress ?? 'unknown';
-        if (!allowAttempt(`${ip}:${email.toLowerCase()}`)) throw new AuthError('Too many attempts. Try again later.', 429);
+        if (!allowAttempt(`ip:${ip}`) || !allowAttempt(`email:${email.toLowerCase()}`)) throw new AuthError('Too many attempts. Try again later.', 429);
         const tokens = url.pathname === '/auth/register'
           ? await auth.register({
               email,
