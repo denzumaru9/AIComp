@@ -287,7 +287,7 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'integration', 'manage');
   });
 
-  it('allows only supported lifecycle transitions through the integration route', async () => {
+  it('allows only pause/expiry lifecycle transitions through the public integration route', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
@@ -331,6 +331,13 @@ describe('creator intelligence HTTP boundary', () => {
     } as unknown as CreatorAuthService;
     const providerConnections = { transition: vi.fn() };
     const base = await start(auth, {} as CreatorIntelligenceService, undefined, providerConnections);
+    const unverifiedConnected = await fetch(`${base}/creator/integrations/connections/connection-a`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'connected' }),
+    });
+    expect(unverifiedConnected.status).toBe(400);
+
     const unsupported = await fetch(`${base}/creator/integrations/connections/connection-a`, {
       method: 'PATCH',
       headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
