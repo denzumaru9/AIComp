@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Database foundation and first Creator-scoped text ingestion/search slice committed; CI validation pending  
+**Status:** Database foundation and Creator-scoped text ingestion/search/list/delete slice implemented; latest CI validation pending  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
@@ -165,11 +165,11 @@ These decisions are implementation constraints, not a production approval. Indep
 The first runtime slice now provides:
 
 - `KnowledgeService.createTextRecord`: bounded plain-text input, strict field allowlist, SHA-256 content identity, deterministic overlapping chunks, Creator-scoped source/record/chunk/job writes, idempotency key handling, and transactional audit event.
-- `KnowledgeService.listRecords`: bounded Creator-scoped record listing.
-- `KnowledgeService.search`: parameterized PostgreSQL full-text search constrained to the authenticated Creator and approved sources, with a maximum of 10 results and persisted evidence references.
+- `KnowledgeService.listRecords`: bounded Creator-scoped record listing with an audit event, including empty listings.
+- `KnowledgeService.search`: parameterized PostgreSQL full-text search constrained to the authenticated Creator and approved sources, with a maximum of 10 results, persisted evidence references, and an audit event even when no matches are found. Query text is not written to audit metadata; only its SHA-256 digest is recorded.
 - `KnowledgeService.deleteRecord`: Creator-qualified deletion with transactional audit event; database cascades remove dependent chunks and evidence.
 - Authenticated routes under `/creator/knowledge` for create, list, search, and record deletion. They reuse the existing `creator_context` read/manage permission boundary and authenticated identity.
-- Unit tests cover input allowlisting, content bounds, idempotent replay/conflict, Creator-scoped search/evidence, and cross-Creator deletion rejection.
+- Unit tests cover input allowlisting, content bounds, credential-like content rejection, idempotent replay/conflict, Creator-scoped search/evidence, empty-search and listing audit events, and cross-Creator deletion rejection.
 
 ### Deliberate limitations
 
