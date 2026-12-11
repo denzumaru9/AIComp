@@ -16,6 +16,8 @@ Creator Security is the P0 system invariant. All creator-scoped work must authen
 - Creator permissions with default-deny checks for ungranted permissions.
 - Creator security audit records that deliberately omit passwords and tokens.
 - Creator emergency-stop state; active sessions owned by the creator are stopped when the control is activated.
+- Creator-facing permission controls and active-session revocation.
+- Creator ownership fields and indexes for Project, Task, and ActivityLog records.
 - Socket authentication on connection and on each incoming packet.
 - Session ownership filters for list/read/write/stop operations.
 - No global agent activity snapshot or session-less event broadcast to authenticated creator sockets.
@@ -49,8 +51,7 @@ Phase 3 is not production-complete until these items are implemented and tested:
 
 1. MFA/TOTP setup, challenge, recovery codes, and revocation.
 2. Verified-email workflow and safe account recovery/password reset.
-3. Creator-facing permission management and session/device revocation UI.
-4. Tenant isolation for all creator-owned Project, Task, and other mutable resources before those resources are exposed through APIs.
+4. Every future Project/Task API must enforce matching creator ownership on both the resource and linked records; database owner fields alone are not sufficient.
 5. Security tests for two-account isolation, refresh-token replay, CSRF/origin rejection, brute-force throttling, emergency-stop races, and shutdown/restart recovery.
 6. Independent security review and production configuration review.
 
