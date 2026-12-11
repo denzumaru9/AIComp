@@ -17,7 +17,9 @@ describe('creator credential cryptography', () => {
     const token = signAccessToken(claims, secret);
     expect(verifyAccessToken(token, secret, 150)).toEqual(claims);
     expect(verifyAccessToken(token, secret, 201)).toBeNull();
-    expect(verifyAccessToken(`${token.slice(0, -1)}x`, secret, 150)).toBeNull();
+    const [header, payload, signature] = token.split('.');
+    const tamperedSignature = `${signature?.[0] === 'a' ? 'b' : 'a'}${signature?.slice(1) ?? ''}`;
+    expect(verifyAccessToken(`${header}.${payload}.${tamperedSignature}`, secret, 150)).toBeNull();
   });
 
   it('hashes refresh tokens deterministically without retaining their plaintext', () => {
