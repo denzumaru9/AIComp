@@ -90,8 +90,9 @@ describe.skipIf(!databaseUrlAvailable)('ProviderInvocationApprovalService Postgr
     const approval = await approvals.create(creatorA, connectionA.id, capabilityId, requestHash);
     await expect(approvals.consume(creatorB, connectionA.id, capabilityId, requestHash, approval.approvalToken))
       .rejects.toBeInstanceOf(AuthError);
+    // A connection owned by another Creator is deliberately indistinguishable from missing.
     await expect(approvals.consume(creatorA, connectionB.id, capabilityId, requestHash, approval.approvalToken))
-      .rejects.toMatchObject({ statusCode: 409 });
+      .rejects.toMatchObject({ statusCode: 404 });
     await expect(approvals.consume(creatorA, connectionA.id, 'github.repository-metadata.other', requestHash, approval.approvalToken))
       .rejects.toMatchObject({ statusCode: 409 });
     await expect(approvals.consume(creatorA, connectionA.id, capabilityId, 'b'.repeat(64), approval.approvalToken))
