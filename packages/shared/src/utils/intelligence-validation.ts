@@ -4,6 +4,8 @@ import type {
   IntelligenceBudget,
   IntelligencePlan,
   IntentFrame,
+  EvaluationRecord,
+  IntelligenceContextReference,
   WorkPackage,
 } from '../types/intelligence.js';
 
@@ -185,3 +187,55 @@ export function validateIntelligenceBudget(value: unknown): ContractIssue[] {
   }
   return issues;
 }
+
+
+export function validateEvaluationRecord(value: unknown): ContractIssue[] {
+  if (!isRecord(value)) return [{ path: '$', message: 'Expected an object.' }];
+  const issues: ContractIssue[] = [];
+  if (!isNonEmptyString(value.taskId)) issues.push({ path: 'taskId', message: 'Expected a non-empty string.' });
+  if (!['PASS', 'PARTIAL', 'FAIL', 'INCONCLUSIVE', 'NOT_RUN'].includes(String(value.outcome))) {
+    issues.push({ path: 'outcome', message: 'Unknown evaluation outcome.' });
+  }
+  if (!isNonEmptyString(value.summary)) issues.push({ path: 'summary', message: 'Expected a non-empty string.' });
+  if (!['CONTINUE', 'REVISE', 'REPLAN', 'ESCALATE', 'STOP'].includes(String(value.recommendedNextStep))) {
+    issues.push({ path: 'recommendedNextStep', message: 'Unknown next step.' });
+  }
+  if (!Array.isArray(value.criteria)) {
+    issues.push({ path: 'criteria', message: 'Expected an array.' });
+  } else {
+    value.criteria.forEach((criterion, index) => {
+      const path = `criteria[${index}]`;
+      if (!isRecord(criterion)) {
+        issues.push({ path, message: 'Expected an object.' });
+        return;
+      }
+      if (!isNonEmptyString(criterion.criterion)) issues.push({ path: `${path}.criterion`, message: 'Expected a non-empty string.' });
+      if (criterion.passed !== true && criterion.passed !== false && criterion.passed !== null) {
+        issues.push({ path: `${path}.passed`, message: 'Expected true, false, or null.' });
+      }
+      if (!isStringArray(criterion.evidenceRefs)) issues.push({ path: `${path}.evidenceRefs`, message: 'Expected an array of non-empty strings.' });
+    });
+  }
+  return issues;
+}
+
+export function validateIntelligenceContextReference(value: unknown): ContractIssue[] {
+  if (!isRecord(value)) return [{ path: '$', message: 'Expected an object.' }];
+  const issues: ContractIssue[] = [];
+  for (const key of ['id', 'scope', 'source'] as const) {
+    if (!isNonEmptyString(value[key])) issues.push({ path: key, message: 'Expected a non-empty string.' });
+  }
+  if (!['MESSAGE', 'TASK', 'MEMORY', 'DOCUMENT', 'TOOL_RESULT', 'EVENT'].includes(String(value.kind))) {
+    issues.push({ path: 'kind', message: 'Unknown context reference kind.' });
+  }
+  if (typeof value.relevance !== 'number' || !Number.isFinite(value.relevance) || value.relevance < 0 || value.relevance > 1) {
+    issues.push({ path: 'relevance', message: 'Expected relevance in [0, 1].' });
+  }
+  if (!isNonEmptyString(value.createdAt) || Number.isNaN(Date.parse(String(value.createdAt)))) {
+    issues.push({ path: 'createdAt', message: 'Expected a valid date-time string.' });
+  }
+  return issues;
+}
+
+export type ValidatedEvaluationRecord = EvaluationRecord;
+export type ValidatedIntelligenceContextReference = IntelligenceContextReference;
