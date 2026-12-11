@@ -69,7 +69,7 @@ export class KnowledgeService {
 
   async createTextRecord(creatorId: string, input: unknown, idempotencyKey: string) {
     const body = bodyObject(input);
-    rejectUnknownFields(body, ['title', 'content', 'language']);
+    rejectUnknownFields(body, ['title', 'content', 'language', 'sourceKey']);
     const title = requiredText(body.title, 'title', MAX_TITLE);
     const content = requiredText(body.content, 'content', MAX_CONTENT_CHARS);
     if (SECRET_TEXT.test(content) || SECRET_VALUE.test(content)) {
@@ -86,7 +86,13 @@ export class KnowledgeService {
     const contentHash = hash(content);
     const pieces = splitText(content);
     const language = typeof body.language === 'string' ? body.language.trim() || null : null;
-    const requestHash = hash(JSON.stringify({ title, content, language }));
+    const sourceKey = body.sourceKey === undefined || body.sourceKey === null
+      ? null
+      : requiredText(body.sourceKey, 'sourceKey', 80);
+    if (sourceKey !== null && !/^[A-Za-z0-9._:-]+$/.test(sourceKey)) {
+      throw new AuthError('sourceKey may contain only letters, numbers, dot, underscore, colon, and hyphen', 400);
+    }
+    const requestHash = hash(JSON.stringify({ title, content, language, sourceKey }));
 
     return this.db.$transaction(async (tx) => {
       const existing = await tx.knowledgeIngestionJob.findUnique({
@@ -101,15 +107,65 @@ export class KnowledgeService {
         throw new AuthError('Idempotency-Key has already been used for another request', 409);
       }
 
-      const source = await tx.knowledgeSource.create({
-        data: {
-          creatorId,
-          kind: 'USER_TEXT',
-          displayName: title,
-          trustClass: 'USER_SUPPLIED',
-          policyState: 'APPROVED',
-        },
-      });
+      const canonicalLocator = sourceKey === null ? null : `user-text:${sourceKey}`;
+      let source = canonicalLocator === null
+        ? null
+        : await tx.knowledgeSource.findUnique({
+            where: { creatorId_canonicalLocator: { creatorId, canonicalLocator } },
+          });
+      if (source && source.policyState !== 'APPROVED') {
+        throw new AuthError('This knowledge source is paused or revoked', 409);
+      }
+      if (!source) {
+        source = await tx.knowledgeSource.create({
+          data: {
+            creatorId,
+            kind: 'USER_TEXT',
+            displayName: title,
+            canonicalLocator,
+            trustClass: 'USER_SUPPLIED',
+            policyState: 'APPROVED',
+          },
+        });
+      }
+
+      const latestRecord = sourceKey === null
+        ? null
+        : await tx.knowledgeRecord.findFirst({
+            where: { creatorId, sourceId: source.id },
+            orderBy: { version: 'desc' },
+            include: { chunks: { orderBy: { chunkIndex: 'asc' } } },
+          });
+      if (latestRecord && latestRecord.contentHash === contentHash) {
+        await tx.knowledgeIngestionJob.create({
+          data: {
+            creator: { connect: { id: creatorId } },
+            source: { connect: { id_creatorId: { id: source.id, creatorId } } },
+            idempotencyKey: key,
+            requestHash,
+            status: 'INDEXED',
+            attempts: 1,
+            startedAt: new Date(),
+            completedAt: new Date(),
+          },
+        });
+        await tx.securityAuditLog.create({
+          data: {
+            creatorId,
+            action: 'knowledge.record.deduplicate',
+            outcome: 'success',
+            metadata: { sourceId: source.id, recordId: latestRecord.id, contentHash },
+          },
+        });
+        return { source, record: latestRecord, replayed: false, deduplicated: true };
+      }
+
+      if (latestRecord) {
+        await tx.knowledgeRecord.updateMany({
+          where: { creatorId, sourceId: source.id, freshnessState: 'CURRENT' },
+          data: { freshnessState: 'SUPERSEDED' },
+        });
+      }
       const record = await tx.knowledgeRecord.create({
         data: {
           creator: { connect: { id: creatorId } },
@@ -118,7 +174,7 @@ export class KnowledgeService {
           contentType: 'text/plain',
           language,
           contentHash,
-          version: 1,
+          version: latestRecord ? latestRecord.version + 1 : 1,
           freshnessState: 'CURRENT',
           indexedAt: new Date(),
           chunks: {
@@ -148,12 +204,18 @@ export class KnowledgeService {
       await tx.securityAuditLog.create({
         data: {
           creatorId,
-          action: 'knowledge.record.create',
+          action: latestRecord ? 'knowledge.record.supersede' : 'knowledge.record.create',
           outcome: 'success',
-          metadata: { sourceId: source.id, recordId: record.id, chunkCount: pieces.length },
+          metadata: {
+            sourceId: source.id,
+            recordId: record.id,
+            previousRecordId: latestRecord?.id ?? null,
+            version: record.version,
+            chunkCount: pieces.length,
+          },
         },
       });
-      return { source, record, replayed: false };
+      return { source, record, replayed: false, deduplicated: false };
     });
   }
 
