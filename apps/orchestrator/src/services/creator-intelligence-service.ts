@@ -67,9 +67,18 @@ function safeMemory(content: string): void {
 export class CreatorIntelligenceService {
   constructor(private readonly db: PrismaClient) {}
 
-  private async audit(creatorId: string, action: string, recordId?: string) {
-    await this.db.securityAuditLog.create({
-      data: { creatorId, action, outcome: 'success', ...(recordId ? { metadata: { recordId } } : {}) },
+  private async mutate<T>(
+    creatorId: string,
+    action: string,
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+    recordId?: string,
+  ): Promise<T> {
+    return this.db.$transaction(async (tx) => {
+      const result = await operation(tx);
+      await tx.securityAuditLog.create({
+        data: { creatorId, action, outcome: 'success', ...(recordId ? { metadata: { recordId } } : {}) },
+      });
+      return result;
     });
   }
 
@@ -100,13 +109,9 @@ export class CreatorIntelligenceService {
       data.autonomyPreference = String(body.autonomyPreference);
     }
     const { creatorId: _creatorId, ...update } = data;
-    const profile = await this.db.creatorProfile.upsert({
-      where: { creatorId },
-      create: data,
-      update,
-    });
-    await this.audit(creatorId, 'creator_context.profile.update');
-    return profile;
+    return this.mutate(creatorId, 'creator_context.profile.update', (tx) =>
+      tx.creatorProfile.upsert({ where: { creatorId }, create: data, update }),
+    );
   }
 
   async listGoals(creatorId: string) {
@@ -119,7 +124,7 @@ export class CreatorIntelligenceService {
     const status = body.status ?? 'ACTIVE';
     if (!['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(String(priority))) throw new AuthError('Invalid goal priority', 400);
     if (!['ACTIVE', 'PAUSED', 'COMPLETED', 'ARCHIVED'].includes(String(status))) throw new AuthError('Invalid goal status', 400);
-    const goal = await this.db.creatorGoal.create({ data: {
+    return this.mutate(creatorId, 'creator_context.goal.create', (tx) => tx.creatorGoal.create({ data: {
       creatorId,
       title: text(body.title, 'title', 160, true)!,
       description: text(body.description, 'description', 4000),
@@ -131,9 +136,7 @@ export class CreatorIntelligenceService {
       successCriteria: body.successCriteria === undefined ? Prisma.JsonNull : json(body.successCriteria, 'successCriteria'),
       progressNote: text(body.progressNote, 'progressNote', 2000),
       sortOrder: typeof body.sortOrder === 'number' && Number.isInteger(body.sortOrder) ? Math.max(-10000, Math.min(10000, body.sortOrder)) : 0,
-    } });
-    await this.audit(creatorId, 'creator_context.goal.create', goal.id);
-    return goal;
+    } }), undefined);
   }
 
   async updateGoal(creatorId: string, id: string, input: unknown) {
@@ -160,16 +163,18 @@ export class CreatorIntelligenceService {
       if (typeof body.sortOrder !== 'number' || !Number.isInteger(body.sortOrder)) throw new AuthError('sortOrder must be an integer', 400);
       data.sortOrder = Math.max(-10000, Math.min(10000, body.sortOrder));
     }
-    const result = await this.db.creatorGoal.updateMany({ where: { id, creatorId }, data });
-    if (result.count !== 1) throw new AuthError('Goal not found', 404);
-    await this.audit(creatorId, 'creator_context.goal.update', id);
-    return this.db.creatorGoal.findFirst({ where: { id, creatorId } });
+    return this.mutate(creatorId, 'creator_context.goal.update', async (tx) => {
+      const result = await tx.creatorGoal.updateMany({ where: { id, creatorId }, data });
+      if (result.count !== 1) throw new AuthError('Goal not found', 404);
+      return tx.creatorGoal.findFirst({ where: { id, creatorId } });
+    }, id);
   }
 
   async deleteGoal(creatorId: string, id: string) {
-    const result = await this.db.creatorGoal.deleteMany({ where: { id, creatorId } });
-    if (result.count !== 1) throw new AuthError('Goal not found', 404);
-    await this.audit(creatorId, 'creator_context.goal.delete', id);
+    await this.mutate(creatorId, 'creator_context.goal.delete', async (tx) => {
+      const result = await tx.creatorGoal.deleteMany({ where: { id, creatorId } });
+      if (result.count !== 1) throw new AuthError('Goal not found', 404);
+    }, id);
   }
 
   async listConstraints(creatorId: string) {
@@ -179,16 +184,14 @@ export class CreatorIntelligenceService {
   async createConstraint(creatorId: string, input: unknown) {
     const body = object(input);
     const source = provenance(body.provenance);
-    const record = await this.db.creatorConstraint.create({ data: {
+    return this.mutate(creatorId, 'creator_context.constraint.create', (tx) => tx.creatorConstraint.create({ data: {
       creatorId,
       category: text(body.category, 'category', 64, true)!,
       value: json(body.value, 'value'),
       provenance: source,
       confidence: confidence(body.confidence, source),
       active: body.active === undefined ? true : (() => { if (typeof body.active !== 'boolean') throw new AuthError('active must be boolean', 400); return body.active; })(),
-    } });
-    await this.audit(creatorId, 'creator_context.constraint.create', record.id);
-    return record;
+    } }));
   }
 
   async updateConstraint(creatorId: string, id: string, input: unknown) {
@@ -207,16 +210,18 @@ export class CreatorIntelligenceService {
       data.provenance = source;
       data.confidence = confidence(body.confidence, source);
     }
-    const result = await this.db.creatorConstraint.updateMany({ where: { id, creatorId }, data });
-    if (result.count !== 1) throw new AuthError('Constraint not found', 404);
-    await this.audit(creatorId, 'creator_context.constraint.update', id);
-    return this.db.creatorConstraint.findFirst({ where: { id, creatorId } });
+    return this.mutate(creatorId, 'creator_context.constraint.update', async (tx) => {
+      const result = await tx.creatorConstraint.updateMany({ where: { id, creatorId }, data });
+      if (result.count !== 1) throw new AuthError('Constraint not found', 404);
+      return tx.creatorConstraint.findFirst({ where: { id, creatorId } });
+    }, id);
   }
 
   async deleteConstraint(creatorId: string, id: string) {
-    const result = await this.db.creatorConstraint.deleteMany({ where: { id, creatorId } });
-    if (result.count !== 1) throw new AuthError('Constraint not found', 404);
-    await this.audit(creatorId, 'creator_context.constraint.delete', id);
+    await this.mutate(creatorId, 'creator_context.constraint.delete', async (tx) => {
+      const result = await tx.creatorConstraint.deleteMany({ where: { id, creatorId } });
+      if (result.count !== 1) throw new AuthError('Constraint not found', 404);
+    }, id);
   }
 
   async listPreferences(creatorId: string) {
@@ -229,19 +234,18 @@ export class CreatorIntelligenceService {
     const key = text(body.key, 'key', 80, true)!;
     if (SECRET_KEY.test(key)) throw new AuthError('Credential-like preferences cannot be stored', 400);
     const source = provenance(body.provenance);
-    const record = await this.db.creatorPreference.upsert({
+    return this.mutate(creatorId, 'creator_context.preference.upsert', (tx) => tx.creatorPreference.upsert({
       where: { creatorId_key: { creatorId, key } },
       create: { creatorId, key, value: json(body.value, 'value'), provenance: source, confidence: confidence(body.confidence, source), pinned: body.pinned === true },
       update: { value: json(body.value, 'value'), provenance: source, confidence: confidence(body.confidence, source), ...(typeof body.pinned === 'boolean' ? { pinned: body.pinned } : {}) },
-    });
-    await this.audit(creatorId, 'creator_context.preference.upsert', record.id);
-    return record;
+    }));
   }
 
   async deletePreference(creatorId: string, id: string) {
-    const result = await this.db.creatorPreference.deleteMany({ where: { id, creatorId } });
-    if (result.count !== 1) throw new AuthError('Preference not found', 404);
-    await this.audit(creatorId, 'creator_context.preference.delete', id);
+    await this.mutate(creatorId, 'creator_context.preference.delete', async (tx) => {
+      const result = await tx.creatorPreference.deleteMany({ where: { id, creatorId } });
+      if (result.count !== 1) throw new AuthError('Preference not found', 404);
+    }, id);
   }
 
   async listMemories(creatorId: string) {
@@ -253,7 +257,7 @@ export class CreatorIntelligenceService {
     const content = text(body.content, 'content', 2000, true)!;
     safeMemory(content);
     const source = provenance(body.provenance);
-    const record = await this.db.creatorMemory.create({ data: {
+    return this.mutate(creatorId, 'creator_context.memory.create', (tx) => tx.creatorMemory.create({ data: {
       creatorId,
       category: text(body.category, 'category', 64, true)!,
       content,
@@ -261,9 +265,7 @@ export class CreatorIntelligenceService {
       confidence: confidence(body.confidence, source),
       pinned: body.pinned === true,
       expiresAt: date(body.expiresAt, 'expiresAt'),
-    } });
-    await this.audit(creatorId, 'creator_context.memory.create', record.id);
-    return record;
+    } }));
   }
 
   async updateMemory(creatorId: string, id: string, input: unknown) {
@@ -286,16 +288,18 @@ export class CreatorIntelligenceService {
       data.provenance = source;
       data.confidence = confidence(body.confidence, source);
     }
-    const result = await this.db.creatorMemory.updateMany({ where: { id, creatorId, archivedAt: null }, data });
-    if (result.count !== 1) throw new AuthError('Memory not found', 404);
-    await this.audit(creatorId, 'creator_context.memory.update', id);
-    return this.db.creatorMemory.findFirst({ where: { id, creatorId } });
+    return this.mutate(creatorId, 'creator_context.memory.update', async (tx) => {
+      const result = await tx.creatorMemory.updateMany({ where: { id, creatorId, archivedAt: null }, data });
+      if (result.count !== 1) throw new AuthError('Memory not found', 404);
+      return tx.creatorMemory.findFirst({ where: { id, creatorId } });
+    }, id);
   }
 
   async deleteMemory(creatorId: string, id: string) {
-    const result = await this.db.creatorMemory.updateMany({ where: { id, creatorId, archivedAt: null }, data: { archivedAt: new Date() } });
-    if (result.count !== 1) throw new AuthError('Memory not found', 404);
-    await this.audit(creatorId, 'creator_context.memory.archive', id);
+    await this.mutate(creatorId, 'creator_context.memory.archive', async (tx) => {
+      const result = await tx.creatorMemory.updateMany({ where: { id, creatorId, archivedAt: null }, data: { archivedAt: new Date() } });
+      if (result.count !== 1) throw new AuthError('Memory not found', 404);
+    }, id);
   }
 
   async buildContext(creatorId: string) {
