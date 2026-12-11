@@ -12,12 +12,18 @@ model Creator {
   email          String               @unique
   displayName    String
   passwordHash   String
+  mfaEnabled     Boolean              @default(false)
+  totpSecretEncrypted String?
+  pendingTotpSecretEncrypted String?
+  lastTotpStep   Int?
   disabledAt     DateTime?
   sessions       Session[]
   projects       Project[]
   tasks          Task[]
   activityLogs   ActivityLog[]
   authSessions   CreatorAuthSession[]
+  mfaChallenges  CreatorMfaChallenge[]
+  recoveryCodes  CreatorRecoveryCode[]
   permissions    CreatorPermission[]
   auditLogs      SecurityAuditLog[]
   safetyState    CreatorSafetyState?
@@ -36,6 +42,36 @@ model CreatorAuthSession {
   createdAt        DateTime  @default(now())
 
   @@index([creatorId, expiresAt])
+}
+
+model CreatorMfaChallenge {
+  id                String    @id @default(cuid())
+  creatorId         String
+  creator           Creator   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  challengeTokenHash String   @unique
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([creatorId, expiresAt, consumedAt])
+}
+
+model CreatorRecoveryCode {
+  id        String             @id @default(cuid())
+  creatorId String
+  creator   Creator            @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  purpose   RecoveryCodePurpose
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime           @default(now())
+
+  @@unique([creatorId, purpose, codeHash])
+  @@index([creatorId, purpose, usedAt])
+}
+
+enum RecoveryCodePurpose {
+  ACCOUNT_RECOVERY
+  MFA_BACKUP
 }
 
 model CreatorPermission {
