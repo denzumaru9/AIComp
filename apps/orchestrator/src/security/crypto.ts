@@ -173,5 +173,5 @@ export function verifyTotpCode(secret: string, code: string, nowMs = Date.now(),
 }
 
 export function generateRecoveryCode(): string {
-  return randomBytes(5).toString('hex').toUpperCase();
+  return randomBytes(8).toString('hex').toUpperCase();
 }
