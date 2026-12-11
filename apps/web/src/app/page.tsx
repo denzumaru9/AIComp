@@ -89,7 +89,7 @@ export default function HomePage() {
     setError('');
     try {
       const response = await fetch(`${API_URL}/auth/mfa/verify`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ challengeToken: mfaChallengeToken, code: mfaCode }),
       });
       const result = await response.json();
@@ -109,7 +109,7 @@ export default function HomePage() {
     setError('');
     try {
       const response = await fetch(`${API_URL}/auth/recover`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, recoveryCode, newPassword: password }),
       });
       const result = await response.json();
