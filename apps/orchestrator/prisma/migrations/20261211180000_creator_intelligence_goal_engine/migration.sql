@@ -90,3 +90,14 @@ CREATE INDEX "CreatorMemory_creatorId_archivedAt_pinned_idx" ON "CreatorMemory"(
 CREATE INDEX "CreatorMemory_creatorId_expiresAt_idx" ON "CreatorMemory"("creatorId","expiresAt");
 ALTER TABLE "CreatorMemory" ADD CONSTRAINT "CreatorMemory_creatorId_fkey"
   FOREIGN KEY ("creatorId") REFERENCES "Creator"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Grant the new context permissions to Creator accounts that already exist.
+INSERT INTO "CreatorPermission" ("id", "creatorId", "resource", "action", "granted", "createdAt", "updatedAt")
+SELECT 'creator_context_read_' || "id", "id", 'creator_context', 'read', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM "Creator"
+ON CONFLICT ("creatorId", "resource", "action") DO NOTHING;
+
+INSERT INTO "CreatorPermission" ("id", "creatorId", "resource", "action", "granted", "createdAt", "updatedAt")
+SELECT 'creator_context_manage_' || "id", "id", 'creator_context', 'manage', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM "Creator"
+ON CONFLICT ("creatorId", "resource", "action") DO NOTHING;
