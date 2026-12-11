@@ -175,3 +175,7 @@ export function verifyTotpCode(secret: string, code: string, nowMs = Date.now(),
 export function generateRecoveryCode(): string {
   return randomBytes(8).toString('hex').toUpperCase();
 }
+
+export function constantTimeEqualString(leftValue: string, rightValue: string): boolean {
+  return safeEqual(Buffer.from(leftValue), Buffer.from(rightValue));
+}
