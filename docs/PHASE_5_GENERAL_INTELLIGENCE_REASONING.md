@@ -34,7 +34,7 @@ Improve AIComp's ability to analyze a request from multiple relevant professiona
 - [ ] Empty or vague requests return explicit unknowns and do not invent a default specialist.
 - [ ] The reasoning summary distinguishes assumptions, unknowns, and evidence references.
 - [ ] Assessment validation rejects unknown, duplicate, unassigned, or irrelevant specialist assignments and inconsistent blind spots.
-- [ ] Runtime contract validation rejects missing or malformed required arrays and requires explicit unknowns and heuristic limitations.
+- [ ] Runtime contract validation rejects missing or malformed top-level arrays and nested perspective records, and requires explicit unknowns and heuristic limitations.
 - [ ] Tests cover relevance, deterministic ordering, specialist bounds, vague-request behavior, validation failures, and no invented evidence.
 - [ ] Existing Phase 3/4 security and Creator-control boundaries remain unchanged.
 - [ ] Workspace typecheck, tests, and build pass in CI.
