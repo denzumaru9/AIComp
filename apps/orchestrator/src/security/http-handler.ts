@@ -150,6 +150,32 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
         return true;
       }
 
+      if (req.method === 'GET' && url.pathname === '/security/sessions') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        send(res, 200, { sessions: await auth.listSessions(identity.creatorId, identity.sessionId) });
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/security/sessions/revoke') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        const body = await readBody(req);
+        if (typeof body.sessionId !== 'string' || !body.sessionId.trim()) throw new AuthError('Session ID is required', 400);
+        await auth.revokeSession(identity.creatorId, body.sessionId);
+        send(res, 200, { ok: true });
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/security/permissions') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        const body = await readBody(req);
+        if (typeof body.resource !== 'string' || typeof body.action !== 'string' || typeof body.granted !== 'boolean') {
+          throw new AuthError('resource, action, and granted are required', 400);
+        }
+        await auth.updatePermission(identity.creatorId, body.resource, body.action, body.granted);
+        send(res, 200, await auth.getAccountState(identity.creatorId));
+        return true;
+      }
+
       if (req.method === 'POST' && url.pathname === '/security/emergency-stop') {
         await auth.requirePermission(identity.creatorId, 'security', 'manage');
         const body = await readBody(req);
