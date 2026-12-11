@@ -9,6 +9,7 @@ import { RuleEngine } from './rule-engine.js';
 import { ResultAggregator } from './result-aggregator.js';
 import { SmartIntelligenceCore } from './smart-intelligence-core.js';
 import { EvaluationEngine } from './evaluation-engine.js';
+import type { MultidisciplinaryAssessment } from './multidisciplinary-reasoner.js';
 
 export interface MockExecutionSummary {
   runId: string;
@@ -23,6 +24,7 @@ export interface MockExecutionSummary {
   intelligenceMode?: 'DETERMINISTIC_RULES';
   requestId?: string;
   evaluations?: EvaluationRecord[];
+  multidisciplinaryAssessment?: MultidisciplinaryAssessment;
 }
 
 export class SmartMockEngine {
@@ -90,6 +92,7 @@ export class SmartMockEngine {
         decisionDisposition: intelligence.decision.disposition,
         decisionSummary: intelligence.decision.summary,
         intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+        multidisciplinaryAssessment: intelligence.multidisciplinaryAssessment,
       };
     }
 
