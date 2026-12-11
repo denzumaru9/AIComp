@@ -15,9 +15,9 @@ function createDatabase() {
       create: vi.fn().mockResolvedValue({ id: 'goal-1', title: 'Sustainable income' }),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
-    creatorConstraint: { findMany: vi.fn().mockResolvedValue([]) },
-    creatorPreference: { findMany: vi.fn().mockResolvedValue([]) },
-    creatorMemory: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn() },
+    creatorConstraint: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 1 }), findFirst: vi.fn() },
+    creatorPreference: { findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn() },
+    creatorMemory: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 1 }), findFirst: vi.fn() },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
 }
@@ -82,6 +82,33 @@ describe('CreatorIntelligenceService', () => {
     expect(db.creatorGoal.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'goal-owned-by-b', creatorId: 'creator-a' },
     }));
+  });
+
+  it('rejects unknown constraint mutation fields before database access', async () => {
+    const db = createDatabase();
+    const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
+    await expect(service.updateConstraint('creator-a', 'constraint-1', {
+      active: false, creatorId: 'creator-b',
+    })).rejects.toBeInstanceOf(AuthError);
+    expect(db.creatorConstraint.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown preference fields before database access', async () => {
+    const db = createDatabase();
+    const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
+    await expect(service.upsertPreference('creator-a', {
+      key: 'language', value: 'id', creatorId: 'creator-b',
+    })).rejects.toBeInstanceOf(AuthError);
+    expect(db.creatorPreference.upsert).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown memory mutation fields before database access', async () => {
+    const db = createDatabase();
+    const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
+    await expect(service.updateMemory('creator-a', 'memory-1', {
+      pinned: true, creatorId: 'creator-b',
+    })).rejects.toBeInstanceOf(AuthError);
+    expect(db.creatorMemory.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects credential-like memory instead of persisting it', async () => {
