@@ -37,6 +37,7 @@ model Creator {
   knowledgeSources KnowledgeSource[]
   knowledgeRecords KnowledgeRecord[]
   knowledgeChunks KnowledgeChunk[]
+  opportunities OpportunityRecord[]
   evidenceReferences EvidenceReference[]
   ingestionJobs KnowledgeIngestionJob[]
   createdAt      DateTime             @default(now())
@@ -576,4 +577,29 @@ model ProviderInvocationApproval {
   @@unique([id, creatorId])
   @@index([creatorId, capabilityId, expiresAt])
   @@index([connectionId, creatorId, consumedAt, expiresAt])
+}
+
+
+model OpportunityRecord {
+  id                 String   @id @default(cuid())
+  creatorId          String
+  creator            Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  category           String
+  demandEvidenceCount Int
+  evidenceRefs       String[]
+  customerFit        Float
+  deliveryReadiness  Float
+  revenuePotential   String
+  capturedAt         DateTime
+  status             String
+  score              Int?
+  confidence         String
+  components         Json?
+  limitations        String[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([id, creatorId])
+  @@index([creatorId, status, updatedAt])
+  @@index([creatorId, score, updatedAt])
 }
