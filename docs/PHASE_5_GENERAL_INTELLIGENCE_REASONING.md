@@ -37,7 +37,7 @@ Improve AIComp's ability to analyze a request from multiple relevant professiona
 - [x] Runtime contract validation rejects missing or malformed top-level arrays and nested perspective records, and requires explicit unknowns and heuristic limitations.
 - [x] Tests cover relevance, deterministic ordering, specialist bounds, vague-request behavior, validation failures, and no invented evidence.
 - [x] Existing Phase 3/4 security and Creator-control boundaries remain unchanged.
-- [x] Workspace typecheck, tests, and build pass in CI (CI #276 and #277 on commit `0ff0778`; rerun required after subsequent synthesis changes).
+- [x] Workspace typecheck, tests, build, migrations, and health smoke test pass in CI #282 on commit `12082c6`.
 
 ## 5. Implementation sequence
 
