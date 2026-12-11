@@ -46,6 +46,7 @@ jobs:
       AICOMP_ADAPTER: mock
       AICOMP_HOOK_SECRET: ci-hook-secret-0123456789abcdef0123456789abcdef
       AICOMP_AUTH_SECRET: ci-auth-secret-0123456789abcdef0123456789
+      AICOMP_ALLOW_PUBLIC_REGISTRATION: 'false'
       AICOMP_WEB_ORIGIN: http://localhost:3000
       AICOMP_ORCHESTRATOR_PORT: 4000
       NEXT_PUBLIC_ORCHESTRATOR_URL: http://localhost:4000
