@@ -1,4 +1,4 @@
-import { generateRunId, validateDecisionRecord, validateIntelligencePlan, validateIntentFrame } from '@aicomp/shared';
+import { generateRunId, validateDecisionRecord, validateIntelligenceBudget, validateIntelligencePlan, validateIntentFrame } from '@aicomp/shared';
 import type { DecisionRecord, IntelligenceBudget, IntelligencePlan, IntentFrame } from '@aicomp/shared';
 import { ContextManager } from './context-manager.js';
 import { IntentIntelligence } from './intent-intelligence.js';
@@ -60,6 +60,7 @@ export class SmartIntelligenceCore {
     const decision = this.reasoning.decide(intent);
     const budget = { ...DEFAULT_INTELLIGENCE_BUDGET, ...request.budget };
     const validationIssues = [
+      ...validateIntelligenceBudget(budget).map((issue) => `budget.${issue.path}: ${issue.message}`),
       ...validateIntentFrame(intent).map((issue) => `intent.${issue.path}: ${issue.message}`),
       ...validateDecisionRecord(decision).map((issue) => `decision.${issue.path}: ${issue.message}`),
     ];
