@@ -72,6 +72,9 @@ export class KnowledgeService {
     rejectUnknownFields(body, ['title', 'content', 'language']);
     const title = requiredText(body.title, 'title', MAX_TITLE);
     const content = requiredText(body.content, 'content', MAX_CONTENT_CHARS);
+    if (SECRET_TEXT.test(content) || SECRET_VALUE.test(content)) {
+      throw new AuthError('Credential-like information cannot be stored in the knowledge base', 400);
+    }
     if (content.length > MAX_CONTENT_CHARS) throw new AuthError('content is too large', 413);
     if (typeof body.language !== 'undefined' && body.language !== null &&
         (typeof body.language !== 'string' || body.language.length > 16)) {
