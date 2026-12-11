@@ -14,10 +14,10 @@ The numbered roadmap is Phase 0–30. The following is the authoritative interpr
 | 1 | SmartMock Engine v1 | Deterministic local simulation, intent parsing, bounded session context, specialist routing, task planning, validation and honest simulated outcomes. | Implemented baseline documented in `docs/SMARTMOCK_ENGINE.md`; simulation is not real AI or real task execution. |
 | 2 | Smart Intelligence Core v2 | Provider-neutral deterministic orchestration, bounded planning, clarification, evaluation and evidence-aware contracts. | Design/implementation evidence in `docs/SMART_INTELLIGENCE_CORE_V2.md`; deterministic heuristics are not LLM reasoning. |
 | 3 | Creator Identity & Critical Security | Creator authentication, authorization, ownership isolation, sessions, MFA/recovery, audit and Emergency Stop. | PR #3; CI #229 passed on `bc0370a1c339c231a93eac13542f1ad3061cee72`. Independent security and production reviews remain open. |
-| 4 | Creator Intelligence & Goal Engine | Creator-owned profile, goals, constraints, preferences, memories and bounded context assembly. | **Official Phase 4 is PR #5**, not PR #4. CI #243 passed on `60fe58d17ef55a45f7a9c868e8dc548834cf6df5`; synchronized branch now requires fresh CI. |
-| 5 | General Intelligence & Multidisciplinary Reasoning | Bounded deterministic analysis across supported perspectives, known specialist mapping, gaps, assumptions and evidence references. | PR #7; CI #296 passed on `cb20698f27a000d9b7cc470ca9910fc3908e94c5`; synchronized branch now requires fresh CI. Not generative reasoning or independent specialist execution. |
-| 6 | Knowledge & Research Infrastructure | Creator-scoped knowledge, bounded ingestion, provenance, chunks, lexical retrieval, freshness and evidence assembly. | PR #8; CI #358 passed on `b21ef4294dc88830555ec094f00d0cb96c85cbe1`; synchronized branch now requires fresh CI. Semantic contradiction analysis and independent review remain open. |
-| 7 | Universal Platform Integration Hub | Provider/capability governance, Creator-owned connections, scope/approval controls and safe invocation boundary. | PR #9; CI #478 passed on `0c19669ff89096f0f116fb7a795b4957da956e8c`; synchronized branch now requires fresh CI. No OAuth, credentials, live provider calls or external side effects are enabled. |
+| 4 | Creator Intelligence & Goal Engine | Creator-owned profile, goals, constraints, preferences, memories and bounded context assembly. | **Official Phase 4 is PR #5**, not PR #4. CI #48838375764 passed on synchronized head `28941792003faa68902de7b14302231097ce65db`. |
+| 5 | General Intelligence & Multidisciplinary Reasoning | Bounded deterministic analysis across supported perspectives, known specialist mapping, gaps, assumptions and evidence references. | PR #7; CI #48838412945 passed on synchronized head `2d18d0c526eda47f17428d3881abcd23bf61df37`. Not generative reasoning or independent specialist execution. |
+| 6 | Knowledge & Research Infrastructure | Creator-scoped knowledge, bounded ingestion, provenance, chunks, lexical retrieval, freshness and evidence assembly. | PR #8; CI #48838423071 passed on synchronized head `7e9a911dbb00de905a406f81e5bc9dcf7943de96`. Semantic contradiction analysis and independent review remain open. |
+| 7 | Universal Platform Integration Hub | Provider/capability governance, Creator-owned connections, scope/approval controls and safe invocation boundary. | PR #9; CI #48838731376 is in progress on synchronized/documentation head `a0504d98f056c0ad746adb16bc141c86b00244cb`; result is not yet known. No OAuth, credentials, live provider calls or external side effects are enabled. |
 
 ### Phase 0–2 documentation gap
 
@@ -41,16 +41,16 @@ The official numbered implementation chain is:
 
 The official Phase 4 branch had one ancestry-only lagging Phase 3 commit. The affected Phase 3 test change was already present in the Phase 4 tree, so the branches were reconciled using merge commits that preserve each downstream branch's existing tree while recording the upstream parent. Equivalent ancestry synchronization was then carried forward through Phase 5, 6 and 7. This is history synchronization, not a claim that new feature behavior was added.
 
-Synchronized heads at the time of this document update:
+Synchronized heads before the Phase 7 documentation commits:
 
 - Phase 4: `28941792003faa68902de7b14302231097ce65db`
 - Phase 5: `2d18d0c526eda47f17428d3881abcd23bf61df37`
 - Phase 6: `7e9a911dbb00de905a406f81e5bc9dcf7943de96`
-- Phase 7: `8049fde259969f58cf57c9e52cd02450455ed0cf`
+- Phase 7: `8049fde259969f58cf57c9e52cd02450455ed0cf` (later documentation commits updated this branch; see the live PR head).
 
 Documentation commits on the Phase 7 branch are additional to the head above. Always refresh the live branch SHA and CI before making release decisions.
 
-PR #4 is intentionally excluded from the numbered chain. It is based on Phase 3 but has diverged by multiple commits; its runtime changes need a conflict-aware integration review against current Phase 3 before it can be considered synchronized. Do not force-update or merge it merely to make the graph look linear.
+PR #4 is intentionally excluded from the numbered chain. It is based on an older Phase 3 point and has diverged by multiple commits; its runtime changes need a conflict-aware integration review against current Phase 3 before it can be considered synchronized. Do not force-update or merge it merely to make the graph look linear.
 
 ## 4. Status vocabulary
 
