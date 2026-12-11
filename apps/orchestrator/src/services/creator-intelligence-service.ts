@@ -298,6 +298,21 @@ export class CreatorIntelligenceService {
       this.db.creatorMemory.findMany({ where: { creatorId, archivedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, take: 30, orderBy: [{ provenance: 'asc' }, { pinned: 'desc' }, { updatedAt: 'desc' }] }),
     ]);
     goals.sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9) || a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime());
+    const warnings: string[] = [];
+    const explicitValues = new Map<string, Set<string>>();
+    for (const item of constraints.filter((constraint) => constraint.provenance === 'EXPLICIT')) {
+      const values = explicitValues.get(item.category) ?? new Set<string>();
+      values.add(JSON.stringify(item.value));
+      explicitValues.set(item.category, values);
+    }
+    const conflictingCategories = [...explicitValues.entries()].filter(([, values]) => values.size > 1).map(([category]) => category);
+    for (const category of conflictingCategories) warnings.push(`Contradictory explicit constraints exist for ${category}; ask the Creator before applying this constraint.`);
+    for (const item of constraints.filter((constraint) => constraint.provenance === 'INFERRED')) {
+      const explicit = explicitValues.get(item.category);
+      if (explicit && !explicit.has(JSON.stringify(item.value))) {
+        warnings.push(`An inferred ${item.category} constraint differs from an explicit Creator constraint and is superseded.`);
+      }
+    }
     return {
       version: 1 as const,
       creatorId,
@@ -312,6 +327,8 @@ export class CreatorIntelligenceService {
       selectedPreferences: preferences,
       selectedMemories: memories,
       precedence: 'EXPLICIT_CREATOR_INSTRUCTIONS_OVERRIDE_INFERRED_CONTEXT' as const,
+      clarificationRequired: conflictingCategories.length > 0,
+      warnings,
       limitations: ['Context is bounded and descriptive; it does not grant permissions or execute actions.', 'Inferred context must not override explicit Creator instructions.'],
     };
   }
