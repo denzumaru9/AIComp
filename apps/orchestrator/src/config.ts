@@ -51,8 +51,8 @@ export type Config = z.infer<typeof envSchema>;
  * Public deployments must not silently expose an unauthenticated WebSocket.
  */
 export function assertWebSocketAccessToken(env: NodeJS.ProcessEnv = process.env): void {
-  if (env.NODE_ENV === 'production' && !env.AICOMP_ACCESS_TOKEN) {
-    throw new Error('AICOMP_ACCESS_TOKEN is required when NODE_ENV=production');
+  if (!env.AICOMP_AUTH_SECRET || env.AICOMP_AUTH_SECRET.length < 32) {
+    throw new Error('AICOMP_AUTH_SECRET with at least 32 characters is required');
   }
 }
 
