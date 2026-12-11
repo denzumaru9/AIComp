@@ -234,7 +234,7 @@ export function createCreatorIntelligenceHandler(
           throw new AuthError('status must be paused or expired; provider verification is required before connection', 400);
         }
         send(res, 200, { connection: await providerConnections.transition(
-          identity.creatorId, decodeURIComponent(providerConnection[1]!), body.status as 'connected' | 'paused' | 'expired',
+          identity.creatorId, decodeURIComponent(providerConnection[1]!), body.status as 'paused' | 'expired',
         ) });
         return true;
       }
