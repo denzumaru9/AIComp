@@ -85,6 +85,20 @@ describe('MultidisciplinaryReasoner', () => {
     expect(isKnownSpecialistAssessment(malformed, knowledge.list())).toBe(false);
   });
 
+  it('rejects malformed nested perspective payloads without throwing', () => {
+    const result = reasoner.analyze('Audit keamanan aplikasi');
+    const malformedCases = [
+      { ...result, perspectives: [null, ...result.perspectives.slice(1)] },
+      { ...result, perspectives: [{ ...result.perspectives[0], specialistIds: null }, ...result.perspectives.slice(1)] },
+      { ...result, perspectives: [{ ...result.perspectives[0], specialistIds: ['  '] }, ...result.perspectives.slice(1)] },
+      { ...result, perspectives: [{ ...result.perspectives[0], relevant: 'yes' }, ...result.perspectives.slice(1)] },
+    ];
+    for (const malformed of malformedCases) {
+      expect(() => isKnownSpecialistAssessment(malformed as never, knowledge.list())).not.toThrow();
+      expect(isKnownSpecialistAssessment(malformed as never, knowledge.list())).toBe(false);
+    }
+  });
+
   it('does not claim that selected specialists performed work or verified results', () => {
     const result = reasoner.analyze('Buat website dan lakukan audit keamanan');
     expect(result.limitations).toContain('Spesialis yang terpilih belum menjalankan tugas atau memverifikasi hasil.');
