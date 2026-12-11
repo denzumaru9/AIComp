@@ -1,0 +1,86 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PrismaClient } from '@prisma/client';
+import { AuthError } from '../security/creator-auth-service.js';
+import { KnowledgeService } from './knowledge-service.js';
+
+const databaseUrlAvailable = Boolean(process.env.DATABASE_URL);
+const db = new PrismaClient();
+const service = new KnowledgeService(db);
+let creatorA: string;
+let creatorB: string;
+let creatorEmails: string[] = [];
+
+describe.skipIf(!databaseUrlAvailable)('KnowledgeService PostgreSQL integration', () => {
+  beforeEach(async () => {
+    creatorEmails = [
+      `knowledge-a-${randomUUID()}@example.test`,
+      `knowledge-b-${randomUUID()}@example.test`,
+    ];
+    const [a, b] = await Promise.all([
+      db.creator.create({ data: { email: creatorEmails[0]!, displayName: 'Knowledge A', passwordHash: 'test-only-hash' } }),
+      db.creator.create({ data: { email: creatorEmails[1]!, displayName: 'Knowledge B', passwordHash: 'test-only-hash' } }),
+    ]);
+    creatorA = a.id;
+    creatorB = b.id;
+  });
+
+  afterEach(async () => {
+    if (creatorEmails.length) {
+      await db.creator.deleteMany({ where: { email: { in: creatorEmails } } });
+    }
+    creatorEmails = [];
+  });
+
+  afterAll(async () => {
+    await db.$disconnect();
+  });
+
+  it('isolates full-text search and evidence references by Creator', async () => {
+    await service.createTextRecord(creatorA, {
+      title: 'Creator A research',
+      content: 'Orchid telemetry indicates a stable blue-green deployment.',
+    }, `integration-a-${randomUUID()}`);
+    await service.createTextRecord(creatorB, {
+      title: 'Creator B research',
+      content: 'Marigold inventory records describe seasonal supply planning.',
+    }, `integration-b-${randomUUID()}`);
+
+    const results = await service.search(creatorA, 'Orchid telemetry');
+    expect(results.results).toHaveLength(1);
+    expect(results.results[0]!.title).toBe('Creator A research');
+    expect(await db.evidenceReference.count({ where: { creatorId: creatorA } })).toBe(1);
+    expect(await db.evidenceReference.count({ where: { creatorId: creatorB } })).toBe(0);
+  });
+
+  it('cascades record deletion to chunks and evidence while preserving other Creator data', async () => {
+    const created = await service.createTextRecord(creatorA, {
+      title: 'Deletion consistency',
+      content: 'A distinctive cobalt database migration verifies dependent evidence cleanup.',
+    }, `integration-delete-${randomUUID()}`);
+    await service.search(creatorA, 'cobalt database migration');
+
+    expect(await db.knowledgeChunk.count({ where: { creatorId: creatorA } })).toBeGreaterThan(0);
+    expect(await db.evidenceReference.count({ where: { creatorId: creatorA } })).toBeGreaterThan(0);
+
+    await service.deleteRecord(creatorA, created.record.id);
+
+    expect(await db.knowledgeRecord.count({ where: { id: created.record.id, creatorId: creatorA } })).toBe(0);
+    expect(await db.knowledgeChunk.count({ where: { recordId: created.record.id, creatorId: creatorA } })).toBe(0);
+    expect(await db.evidenceReference.count({ where: { recordId: created.record.id, creatorId: creatorA } })).toBe(0);
+    expect(await db.knowledgeRecord.count({ where: { creatorId: creatorB } })).toBe(0);
+  });
+
+  it('does not allow one Creator to delete another Creator record', async () => {
+    const created = await service.createTextRecord(creatorB, {
+      title: 'Private Creator B record',
+      content: 'This record belongs exclusively to its authenticated Creator.',
+    }, `integration-owner-${randomUUID()}`);
+
+    await expect(service.deleteRecord(creatorA, created.record.id))
+      .rejects.toBeInstanceOf(AuthError);
+    expect(await db.knowledgeRecord.count({
+      where: { id: created.record.id, creatorId: creatorB },
+    })).toBe(1);
+  });
+});
