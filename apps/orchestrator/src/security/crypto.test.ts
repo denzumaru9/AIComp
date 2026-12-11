@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashPassword, verifyPassword, signAccessToken, verifyAccessToken, hashOpaqueToken } from './crypto.js';
+import { hashPassword, verifyPassword, signAccessToken, verifyAccessToken, hashOpaqueToken, encryptTotpSecret, decryptTotpSecret, verifyTotpCode } from './crypto.js';
 
 describe('creator credential cryptography', () => {
   it('stores a salted scrypt hash instead of the original password', async () => {
@@ -27,4 +27,16 @@ describe('creator credential cryptography', () => {
     expect(hashOpaqueToken(token)).toBe(hashOpaqueToken(token));
     expect(hashOpaqueToken(token)).not.toBe(token);
   });
+
+  it('encrypts TOTP secrets and validates one-time authenticator steps', () => {
+    const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const key = 'test-auth-secret-with-at-least-32-characters';
+    const encrypted = encryptTotpSecret(secret, key);
+    expect(encrypted).not.toContain(secret);
+    expect(decryptTotpSecret(encrypted, key)).toBe(secret);
+    expect(verifyTotpCode(secret, '287082', 59_000)).toBe(1);
+    expect(verifyTotpCode(secret, '287082', 59_000, 1)).toBeNull();
+    expect(verifyTotpCode(secret, '000000', 59_000)).toBeNull();
+  });
+
 });
