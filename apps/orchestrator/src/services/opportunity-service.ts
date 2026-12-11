@@ -131,6 +131,53 @@ export class OpportunityService {
     });
   }
 
+
+  async review(creatorId: string, id: string, input: unknown) {
+    const body = requestObject(input);
+    rejectUnknown(body, ['status', 'note', 'evidenceQuality']);
+    const statuses = ['REVIEWED', 'NEEDS_MORE_EVIDENCE', 'REJECTED'] as const;
+    if (!statuses.includes(body.status as typeof statuses[number])) {
+      throw new AuthError('status must be REVIEWED, NEEDS_MORE_EVIDENCE, or REJECTED', 400);
+    }
+    const note = body.note === undefined || body.note === null ? null : requiredText(body.note, 'note', 2000);
+    const labels = body.evidenceQuality ?? [];
+    if (!Array.isArray(labels) || labels.length > 50) throw new AuthError('evidenceQuality must be an array of at most 50 labels', 400);
+    const allowedQuality = ['WEAK', 'MODERATE', 'STRONG'] as const;
+    const seen = new Set<string>();
+    const normalized = labels.map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new AuthError('Each evidence quality label must be an object', 400);
+      const item = entry as Record<string, unknown>;
+      rejectUnknown(item, ['evidenceReferenceId', 'quality', 'note']);
+      const evidenceReferenceId = requiredText(item.evidenceReferenceId, 'evidenceReferenceId', 100);
+      if (seen.has(evidenceReferenceId)) throw new AuthError('Evidence quality labels must use unique evidence IDs', 400);
+      seen.add(evidenceReferenceId);
+      if (!allowedQuality.includes(item.quality as typeof allowedQuality[number])) throw new AuthError('quality must be WEAK, MODERATE, or STRONG', 400);
+      const qualityNote = item.note === undefined || item.note === null ? null : requiredText(item.note, 'quality note', 1000);
+      return { evidenceReferenceId, quality: item.quality as typeof allowedQuality[number], qualityNote };
+    });
+    return this.db.$transaction(async (tx) => {
+      const updated = await tx.opportunityRecord.updateMany({
+        where: { id, creatorId },
+        data: { reviewStatus: body.status as typeof statuses[number], reviewNote: note, reviewedAt: new Date() },
+      });
+      if (updated.count !== 1) throw new AuthError('Opportunity not found', 404);
+      for (const label of normalized) {
+        const result = await tx.opportunityEvidenceReference.updateMany({
+          where: { creatorId, opportunityId: id, evidenceReferenceId: label.evidenceReferenceId },
+          data: { qualityLabel: label.quality, qualityNote: label.qualityNote },
+        });
+        if (result.count !== 1) throw new AuthError('Evidence reference is not linked to this opportunity', 400);
+      }
+      await tx.securityAuditLog.create({
+        data: {
+          creatorId, action: 'opportunity.review', outcome: 'success',
+          metadata: { opportunityId: id, reviewStatus: body.status, evidenceQualityCount: normalized.length },
+        },
+      });
+      return tx.opportunityRecord.findFirst({ where: { id, creatorId }, include: { evidenceReferences: true } });
+    });
+  }
+
   async get(creatorId: string, id: string) {
     const record = await this.db.opportunityRecord.findFirst({ where: { id, creatorId } });
     if (!record) throw new AuthError('Opportunity not found', 404);
