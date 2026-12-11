@@ -230,8 +230,8 @@ export function createCreatorIntelligenceHandler(
         if (!providerConnections) throw new AuthError('Provider connection service unavailable', 503);
         await auth.requirePermission(identity.creatorId, 'integration', 'manage');
         const body = await readBody(req);
-        if (Object.keys(body).length !== 1 || !['connected', 'paused', 'expired'].includes(String(body.status))) {
-          throw new AuthError('status must be connected, paused, or expired', 400);
+        if (Object.keys(body).length !== 1 || !['paused', 'expired'].includes(String(body.status))) {
+          throw new AuthError('status must be paused or expired; provider verification is required before connection', 400);
         }
         send(res, 200, { connection: await providerConnections.transition(
           identity.creatorId, decodeURIComponent(providerConnection[1]!), body.status as 'connected' | 'paused' | 'expired',
