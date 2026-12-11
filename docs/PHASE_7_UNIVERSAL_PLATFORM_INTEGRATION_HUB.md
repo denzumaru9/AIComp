@@ -138,7 +138,8 @@ A pure connection lifecycle module now validates a strict non-secret metadata al
 
 - [x] Unknown providers and capabilities are denied by the registry; pure policies cover connection state, Creator permission, Emergency Stop, scope matching, confirmation gates, metadata allowlisting, and lifecycle transitions.
 - [x] Add a Creator-owned provider connection metadata model and migration with Creator-leading uniqueness/indexes, cascade ownership, scopes, and lifecycle timestamps; no credential/token columns.
-- [ ] Add transactional Creator-scoped create/update/revoke service operations and database-backed cross-Creator isolation tests.
+- [x] Add transactional Creator-scoped create/list/status-transition/revoke service operations with audit events in the same transaction.
+- [x] Add PostgreSQL integration coverage for Creator isolation, secret-field rejection, duplicate connections, lifecycle transitions, revocation, audit events, and cascade deletion.
 - [ ] No secret value is stored in app tables, returned to clients, logged, audited, or indexed.
 - [ ] Provider adapters cannot bypass the invocation gateway or choose a Creator identity.
 - [ ] Request/response size, timeout, retry, concurrency, and rate limits are enforced.
