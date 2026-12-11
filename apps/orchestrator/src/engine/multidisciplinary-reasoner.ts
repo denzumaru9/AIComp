@@ -157,9 +157,19 @@ export function validateMultidisciplinaryAssessment(
   }
   if (assessment.unknowns.length === 0) issues.push('unknowns must explicitly report at least one uncertainty.');
   if (assessment.limitations.length === 0) issues.push('limitations must explicitly report the heuristic boundary.');
+  const allowed = new Set<ReasoningPerspective>(['PRODUCT', 'ENGINEERING', 'SECURITY', 'OPERATIONS', 'QUALITY']);
+  if (assessment.perspectives.some((item) =>
+    !item || typeof item !== 'object' ||
+    !allowed.has(item.perspective) ||
+    typeof item.relevant !== 'boolean' ||
+    !Array.isArray(item.specialistIds) ||
+    item.specialistIds.some((id) => typeof id !== 'string' || id.trim().length === 0) ||
+    typeof item.rationale !== 'string' || item.rationale.trim().length === 0
+  )) {
+    issues.push('perspectives must contain well-formed perspective assessments.');
+  }
   if (issues.length > 0) return issues;
   const known = new Set(knowledge.map((item) => item.id));
-  const allowed = new Set<ReasoningPerspective>(['PRODUCT', 'ENGINEERING', 'SECURITY', 'OPERATIONS', 'QUALITY']);
   const perspectiveIds = assessment.perspectives.map((item) => item.perspective);
   if (assessment.mode !== 'DETERMINISTIC_HEURISTIC') issues.push('mode must identify deterministic heuristic output.');
   if (assessment.selectedSpecialists.length > 8) issues.push('selectedSpecialists exceeds the hard limit of 8.');
