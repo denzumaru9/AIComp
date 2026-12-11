@@ -14,10 +14,10 @@ export const DEFAULT_INTELLIGENCE_BUDGET: IntelligenceBudget = {
 };
 
 const ROLE_MAP: Array<{ pattern: RegExp; agent: string; capability: string }> = [
-  { pattern: /audit|periksa|review|analisis|inspect/i, agent: 'code-review-engineer', capability: 'review' },
+  { pattern: /database|basis data|sql|postgres|query/i, agent: 'dba-engineer', capability: 'database' },
   { pattern: /keamanan|security|vulnerability/i, agent: 'security-engineer', capability: 'security' },
+  { pattern: /audit|periksa|review|analisis|inspect/i, agent: 'code-review-engineer', capability: 'review' },
   { pattern: /buat|bangun|build|develop|implement|perbaiki|fix/i, agent: 'technical-architect', capability: 'architecture' },
-  { pattern: /database|data|sql|postgres/i, agent: 'dba-engineer', capability: 'database' },
   { pattern: /tampilan|desain|ui|ux|frontend/i, agent: 'frontend-engineer', capability: 'frontend' },
   { pattern: /uji|test|verifikasi|verify/i, agent: 'qa-tester', capability: 'quality_assurance' },
   { pattern: /jelaskan|uraikan|explain|rangkuman/i, agent: 'product-manager', capability: 'analysis_and_communication' },
