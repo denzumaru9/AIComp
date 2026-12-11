@@ -44,21 +44,12 @@ describe('ProviderCapabilityRegistry', () => {
   });
 
   it('rejects duplicate providers and capabilities', () => {
-    const registry = createDefaultProviderRegistry();
-    const provider = registry.getProvider('github')!;
+    const provider = createDefaultProviderRegistry().getProvider('github')!;
     expect(() => new ProviderCapabilityRegistry([provider, provider])).toThrow('Duplicate provider');
-    const duplicateCapability: ProviderDefinition = {
+    expect(() => new ProviderCapabilityRegistry([{
       ...provider,
-      id: 'another-provider',
-      capabilities: provider.capabilities.map((capability) => ({
-        ...capability,
-        providerId: 'another-provider',
-      })),
-    };
-    expect(() => new ProviderCapabilityRegistry([
-      provider,
-      { ...duplicateCapability, id: 'third-provider', capabilities: provider.capabilities.map((c) => ({ ...c, providerId: 'third-provider' })) },
-    ])).toThrow('Duplicate capability');
+      capabilities: [...provider.capabilities, { ...provider.capabilities[0]! }],
+    }])).toThrow('Duplicate capability');
   });
 
   it('rejects a capability attached to the wrong provider', () => {
