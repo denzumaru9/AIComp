@@ -50,7 +50,7 @@ function setRefreshCookie(res: ServerResponse, token: string | null) {
   const sameSite = process.env.NODE_ENV === 'production' ? 'None' : 'Lax';
   const cookie = token
     ? `${REFRESH_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=${sameSite}; Path=/auth; Max-Age=2592000${secure}`
-    : `${REFRESH_COOKIE}=; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=0${secure}`;
+    : `${REFRESH_COOKIE}=; HttpOnly; SameSite=${sameSite}; Path=/auth; Max-Age=0${secure}`;
   res.setHeader('Set-Cookie', cookie);
 }
 
