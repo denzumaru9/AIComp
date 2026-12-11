@@ -102,8 +102,9 @@ export function validateIntelligencePlan(value: unknown): ContractIssue[] {
     issues.push({ path: 'tasks', message: 'Expected at least one work package.' });
     return issues;
   }
+  const tasks: unknown[] = value.tasks;
   const ids = new Set<string>();
-  value.tasks.forEach((task, index) => {
+  tasks.forEach((task, index) => {
     const taskIssues = validateWorkPackage(task);
     taskIssues.forEach((issue) => issues.push({ path: `tasks[${index}].${issue.path}`, message: issue.message }));
     if (isRecord(task) && isNonEmptyString(task.id)) {
@@ -112,11 +113,11 @@ export function validateIntelligencePlan(value: unknown): ContractIssue[] {
     }
   });
   const graph = new Map<string, string[]>();
-  value.tasks.forEach((task, index) => {
+  tasks.forEach((task, index) => {
     if (!isRecord(task) || !isNonEmptyString(task.id) || !Array.isArray(task.dependsOn)) return;
     graph.set(task.id, task.dependsOn.filter((dependency): dependency is string => typeof dependency === 'string'));
     task.dependsOn.forEach((dependency, depIndex) => {
-      if (typeof dependency === 'string' && !value.tasks.some((candidate) => isRecord(candidate) && candidate.id === dependency)) {
+      if (typeof dependency === 'string' && !tasks.some((candidate: unknown) => isRecord(candidate) && candidate.id === dependency)) {
         issues.push({ path: `tasks[${index}].dependsOn[${depIndex}]`, message: 'Dependency does not exist in this plan.' });
       }
       if (dependency === task.id) {
