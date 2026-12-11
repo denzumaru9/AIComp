@@ -124,6 +124,40 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
   });
 
+  it('exposes Creator-scoped knowledge source listing, policy updates, and deletion', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const knowledge = {
+      listSources: vi.fn().mockResolvedValue([{ id: 'source-a' }]),
+      updateSourcePolicy: vi.fn().mockResolvedValue({ id: 'source-a', policyState: 'PAUSED' }),
+      deleteSource: vi.fn().mockResolvedValue(undefined),
+    };
+    const base = await start(auth, {} as CreatorIntelligenceService, knowledge);
+
+    const listed = await fetch(`${base}/creator/knowledge/sources`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(listed.status).toBe(200);
+    expect(knowledge.listSources).toHaveBeenCalledWith('creator-authenticated', 20);
+
+    const updated = await fetch(`${base}/creator/knowledge/sources/source-a/policy`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ policyState: 'PAUSED' }),
+    });
+    expect(updated.status).toBe(200);
+    expect(knowledge.updateSourcePolicy).toHaveBeenCalledWith('creator-authenticated', 'source-a', 'PAUSED');
+
+    const deleted = await fetch(`${base}/creator/knowledge/sources/source-a`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(deleted.status).toBe(200);
+    expect(knowledge.deleteSource).toHaveBeenCalledWith('creator-authenticated', 'source-a');
+  });
+
   it('allows the Idempotency-Key header in knowledge-ingestion CORS preflight', async () => {
     const auth = {
       authenticate: vi.fn(),
