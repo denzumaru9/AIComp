@@ -473,3 +473,26 @@ No claim of JARVIS-level capability is made by completing Phase 2 alone. Model r
 - Which tasks may run in parallel under the resource budget.
 
 These decisions must be resolved by inspecting existing code and tests, not by assuming this document's conceptual interfaces are drop-in implementations.
+
+
+---
+
+## 14. Phase 2 implementation status (2026-12-11)
+
+The following deterministic baseline is now implemented on the Phase 2 development branch:
+
+- **2.1 Shared contracts:** versioned shared TypeScript contracts and runtime validators for intent, decisions, plans, work packages, budgets, context references, evaluations, and execution receipts.
+- **2.2 Core facade:** `SmartIntelligenceCore` accepts a provider-neutral request and returns validated intent, disposition, plan, selected specialists, bounded context summary, and explicit capability limitations. The facade has no provider SDK dependency.
+- **2.3 Intent Intelligence v2:** rule-based multi-goal extraction, explicit constraint provenance, requested-output hints, language hint, ambiguity questions, and risk flags. The legacy parser remains available as a compatibility fallback.
+- **2.4 Reasoning and decision gate:** deterministic `ANSWER`, `CLARIFY`, `PLAN`, and `BLOCK` dispositions with concise rationale, assumptions, unknowns, approval requirement, and bounded confidence estimates. No private reasoning transcript is exposed.
+- **2.5 Adaptive planner:** goal-specific work packages, capability/role assignment, explicit dependencies, QA review package for compound work, acceptance criteria, risk/permission metadata, and work/depth budgets.
+- **SmartMock integration:** the existing MockAdapter continues to use SmartMockEngine, which now delegates request analysis and planning to the SIC facade. Ambiguous requests return clarification rather than a simulated task plan. Valid plans remain explicitly simulated and report zero real completed tasks.
+- **Tests added:** compound Indonesian goals, preserved explicit constraints, clarification gate, direct-answer disposition, role-specific task assignment, dependency validation, budgets, invalid-budget rejection, session isolation, SmartMock facade integration, and simulation honesty.
+
+### Implemented limitations (not a claim of full JARVIS capability)
+
+This phase remains deterministic. It does not yet call an LLM, browse the web, execute shell commands, modify files, use external tools, provide durable memory, authorize permissions, or run specialist agents as independent AI processes. Context remains bounded and in-memory. The confidence values are rule-based estimates, not calibrated probabilities. Provider runtime, durable memory, security/permission service, and real tool execution remain separate roadmap phases.
+
+### Phase 2 acceptance boundary
+
+Phase 2 can be marked complete only after the current branch passes the full repository CI (workspace typecheck, orchestrator tests, build, database migration, and health smoke test) and the final PR diff has been reviewed. A green CI result does not imply production readiness or real model-powered reasoning.
