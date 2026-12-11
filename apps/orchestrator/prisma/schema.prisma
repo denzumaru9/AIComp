@@ -33,6 +33,7 @@ model Creator {
   preferences    CreatorPreference[]
   memories       CreatorMemory[]
   providerConnections ProviderConnection[]
+  invocationApprovals ProviderInvocationApproval[]
   knowledgeSources KnowledgeSource[]
   knowledgeRecords KnowledgeRecord[]
   knowledgeChunks KnowledgeChunk[]
@@ -555,4 +556,23 @@ model ProviderConnection {
   @@unique([creatorId, providerId, accountLabel])
   @@index([creatorId, providerId, status, updatedAt])
   @@index([creatorId, status, updatedAt])
+}
+
+
+model ProviderInvocationApproval {
+  id           String             @id @default(cuid())
+  creatorId    String
+  creator      Creator            @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  connectionId String
+  connection   ProviderConnection @relation(fields: [connectionId, creatorId], references: [id, creatorId], onDelete: Cascade)
+  capabilityId String
+  requestHash  String
+  tokenHash    String             @unique
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime           @default(now())
+
+  @@unique([id, creatorId])
+  @@index([creatorId, capabilityId, expiresAt])
+  @@index([connectionId, creatorId, consumedAt, expiresAt])
 }
