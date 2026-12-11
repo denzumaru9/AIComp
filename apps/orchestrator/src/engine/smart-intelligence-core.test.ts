@@ -89,6 +89,8 @@ describe('Smart Intelligence Core v2', () => {
     expect(result.intelligenceMode).toBe('DETERMINISTIC_RULES');
     expect(result.decisionDisposition).toBe('PLAN');
     expect(result.simulatedSteps).toBeGreaterThan(0);
+    expect(result.evaluations?.length).toBe(result.simulatedSteps);
+    expect(result.evaluations?.every((item) => item.outcome === 'INCONCLUSIVE')).toBe(true);
     expect(result.disclaimer).toContain('bukan pekerjaan nyata');
     expect(events.some((event) => String(event.data.text ?? '').includes('SMART INTELLIGENCE CORE'))).toBe(true);
     expect(events.every((event) => !String(event.data.text ?? '').includes('VERIFIED'))).toBe(true);
