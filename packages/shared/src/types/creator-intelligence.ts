@@ -81,5 +81,7 @@ export interface CreatorGoalContextSnapshot {
   selectedPreferences: CreatorPreferenceRecord[];
   selectedMemories: CreatorMemoryRecord[];
   precedence: 'EXPLICIT_CREATOR_INSTRUCTIONS_OVERRIDE_INFERRED_CONTEXT';
+  clarificationRequired: boolean;
+  warnings: string[];
   limitations: string[];
 }
