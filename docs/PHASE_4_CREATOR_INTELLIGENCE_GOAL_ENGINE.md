@@ -95,7 +95,7 @@ Phase 4 implements the Creator context and goal foundation only. Opportunity dis
 - Authenticated CRUD for profile, goals, constraints, preferences, and memories.
 - Unauthorized requests fail closed.
 - Creator A cannot read, update, or delete Creator B's records, even when guessing record IDs.
-- Audit records are written for mutations.
+- Every Creator context mutation and its success audit record are written in the same Prisma transaction; an audit-write failure rolls back the mutation.
 - Emergency Stop and Phase 3 permissions remain effective.
 - Context assembly only includes the requesting Creator's eligible records.
 - Existing Phase 0–3 tests remain green.
