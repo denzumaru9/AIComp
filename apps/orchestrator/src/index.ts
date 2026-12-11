@@ -35,6 +35,7 @@ async function main() {
   const eventBus = new EventBus(redisPub, redisSub);
   const adapter = await createAdapter(config.AICOMP_ADAPTER);
   const sessionGateway = new SessionGateway(adapter, eventBus, db);
+  const authHandler = createCreatorAuthHandler(db, authService, (creatorId) => sessionGateway.stopCreatorSessions(creatorId));
   const hookReceiver = new HookReceiver(eventBus, hookSecret);
   hookReceiver.setDb(db);
   const fileWatcher = new FileWatcher(eventBus);
@@ -68,8 +69,6 @@ async function main() {
   wsServer.setSessionGateway(sessionGateway);
   wsServer.setDb(db);
   wsServer.setAuthService(authService);
-  const authHandler = createCreatorAuthHandler(db, authService, (creatorId) => sessionGateway.stopCreatorSessions(creatorId));
-
   // Recover sessions left ACTIVE by an unclean shutdown. They can be resumed on demand.
   await db.session.updateMany({ where: { status: 'ACTIVE' }, data: { status: 'IDLE' } });
 
