@@ -11,7 +11,9 @@ function database() {
       findFirst: vi.fn().mockResolvedValue(null),
       opportunityEvidenceReference: { createMany: vi.fn().mockResolvedValue({ count: 3 }) },
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    opportunityEvidenceReference: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     evidenceReference: { findMany: vi.fn().mockResolvedValue([{ id: 'evidence-a' }, { id: 'evidence-b' }, { id: 'evidence-c' }]) },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
@@ -88,6 +90,39 @@ describe('OpportunityService', () => {
     await expect(service.compare('creator-a', Array.from({ length: 11 }, (_, i) => String(i)))).rejects.toMatchObject({ statusCode: 400 });
     db.opportunityRecord.findMany.mockResolvedValue([{ id: 'owned-by-a' }]);
     await expect(service.compare('creator-a', ['owned-by-a', 'owned-by-b'])).rejects.toMatchObject({ statusCode: 404 });
+    expect(db.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
+
+  it('records human review and evidence quality without changing the deterministic score', async () => {
+    const db = database();
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await service.review('creator-a', 'record-a', {
+      status: 'REVIEWED',
+      note: 'Validated the supporting material manually.',
+      evidenceQuality: [{ evidenceReferenceId: 'evidence-a', quality: 'STRONG', note: 'Directly relevant' }],
+    });
+    expect(db.opportunityRecord.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'record-a', creatorId: 'creator-a' },
+      data: expect.objectContaining({ reviewStatus: 'REVIEWED', reviewNote: 'Validated the supporting material manually.' }),
+    }));
+    expect(db.opportunityEvidenceReference.updateMany).toHaveBeenCalledWith({
+      where: { creatorId: 'creator-a', opportunityId: 'record-a', evidenceReferenceId: 'evidence-a' },
+      data: { qualityLabel: 'STRONG', qualityNote: 'Directly relevant' },
+    });
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ creatorId: 'creator-a', action: 'opportunity.review', outcome: 'success' }),
+    }));
+  });
+
+  it('rejects unlinked evidence labels and invalid review fields', async () => {
+    const db = database();
+    db.opportunityEvidenceReference.updateMany.mockResolvedValue({ count: 0 });
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.review('creator-a', 'record-a', {
+      status: 'REVIEWED', evidenceQuality: [{ evidenceReferenceId: 'foreign-evidence', quality: 'STRONG' }],
+    })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(service.review('creator-a', 'record-a', { status: 'APPROVED_BY_AI' })).rejects.toBeInstanceOf(AuthError);
     expect(db.securityAuditLog.create).not.toHaveBeenCalled();
   });
 
