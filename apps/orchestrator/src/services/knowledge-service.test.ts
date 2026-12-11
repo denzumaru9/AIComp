@@ -74,6 +74,9 @@ describe('KnowledgeService Creator boundaries', () => {
     await expect(service.createTextRecord('creator-a', {
       title: 'Notes', content: 'x'.repeat(12_001),
     }, 'request-003')).rejects.toBeInstanceOf(AuthError);
+    await expect(service.createTextRecord('creator-a', {
+      title: 'Notes', content: 'Please store this API key: sk-proj-123456789012345678901234',
+    }, 'request-004')).rejects.toBeInstanceOf(AuthError);
     expect(db.knowledgeSource.create).not.toHaveBeenCalled();
   });
 
@@ -114,6 +117,8 @@ describe('KnowledgeService Creator boundaries', () => {
     expect(db.$queryRaw).toHaveBeenCalledOnce();
     const queryTemplate = db.$queryRaw.mock.calls[0]!;
     expect(queryTemplate).toBeDefined();
+    expect(queryTemplate).toContain('creator-a');
+    expect(queryTemplate).toContain('requested topic');
     expect(result.results).toHaveLength(1);
     expect(result.results[0]!.evidenceReference).toMatchObject({
       id: 'evidence-1', recordId: 'record-a', locator: 'text:0',
