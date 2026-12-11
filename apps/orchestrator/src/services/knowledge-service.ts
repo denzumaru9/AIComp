@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { AuthError } from '../security/creator-auth-service.js';
 
 const MAX_TITLE = 160;
@@ -203,7 +203,7 @@ export class KnowledgeService {
             contentHash: row.contentHash,
             locator: row.locator,
             excerpt: row.content.slice(0, 500),
-            trustClass: row.trustClass as Prisma.KnowledgeTrustClass,
+            trustClass: row.trustClass as 'USER_SUPPLIED' | 'INTERNAL' | 'EXTERNAL_UNVERIFIED',
           },
         });
         created.push(reference);
