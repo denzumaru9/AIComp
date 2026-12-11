@@ -133,7 +133,9 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
 
       if (req.method === 'POST' && url.pathname === '/auth/logout') {
         const claims = verifyAccessToken(getBearer(req), process.env.AICOMP_AUTH_SECRET ?? '');
+        const refreshToken = parseCookies(req.headers.cookie)[REFRESH_COOKIE] ?? '';
         if (claims) await auth.logout(claims);
+        await auth.logoutRefresh(refreshToken);
         setRefreshCookie(res, null);
         send(res, 200, { ok: true });
         return true;
