@@ -23,6 +23,7 @@ export default function HomePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [securitySessions, setSecuritySessions] = useState<Array<{ id: string; createdAt: string; lastUsedAt: string; expiresAt: string; current: boolean }>>([]);
   const [securityError, setSecurityError] = useState('');
   const [mfaChallengeToken, setMfaChallengeToken] = useState('');
@@ -42,6 +43,7 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
+    fetch(`${API_URL}/auth/registration-status`, { cache: 'no-store' }).then((response) => response.json()).then((result) => { if (active) setRegistrationOpen(Boolean(result.registrationOpen)); }).catch(() => undefined);
     refreshCreatorSession().then(async () => {
       const state = await fetchCreatorAccount();
       if (active) setAccount(state);
@@ -76,6 +78,7 @@ export default function HomePage() {
       if (result.mfaRequired) { setMfaChallengeToken(result.challengeToken); setPassword(''); return; }
       setAccessToken(result.accessToken);
       if (Array.isArray(result.recoveryCodes)) setRecoveryCodes(result.recoveryCodes);
+      if (mode === 'register') setRegistrationOpen(false);
       await loadAccount();
       setPassword('');
     } catch (err) {
@@ -301,9 +304,7 @@ export default function HomePage() {
         <button disabled={submitting} className="w-full rounded-lg bg-cyan-500 px-4 py-3 font-semibold text-slate-950 disabled:opacity-50">
           {submitting ? 'Memproses…' : mode === 'register' ? 'Buat akun kreator' : 'Masuk'}
         </button>
-        <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }} className="w-full text-sm text-cyan-300">
-          {mode === 'login' ? 'Belum punya akun? Daftar kreator' : 'Sudah punya akun? Masuk'}
-        </button>
+        {mode === 'register' ? <button type="button" onClick={() => { setMode('login'); setError(''); setNotice(''); }} className="w-full text-sm text-cyan-300">Sudah punya akun? Masuk</button> : registrationOpen ? <button type="button" onClick={() => { setMode('register'); setError(''); setNotice(''); }} className="w-full text-sm text-cyan-300">Buat akun kreator pertama</button> : <p className="text-center text-xs text-white/40">Pendaftaran akun baru ditutup. Hubungi administrator untuk akses tambahan.</p>}
         {mode === 'login' && <button type="button" onClick={() => { setMode('recover'); setError(''); }} className="w-full text-xs text-white/50">Lupa password? Gunakan recovery code</button>}
       </form>
     </main>
