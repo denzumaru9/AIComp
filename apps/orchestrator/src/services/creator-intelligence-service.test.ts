@@ -122,6 +122,16 @@ describe('CreatorIntelligenceService', () => {
     expect(db.creatorMemory.create).not.toHaveBeenCalled();
   });
 
+  it('rejects token-shaped secret values even when no credential label is present', async () => {
+    const db = createDatabase();
+    const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
+    const tokenLikeValue = `sk-proj-${'A'.repeat(24)}`;
+    await expect(service.createMemory('creator-a', {
+      category: 'notes', content: tokenLikeValue,
+    })).rejects.toBeInstanceOf(AuthError);
+    expect(db.creatorMemory.create).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid goal priorities before writing to the database', async () => {
     const db = createDatabase();
     const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
