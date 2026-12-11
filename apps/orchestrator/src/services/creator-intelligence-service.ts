@@ -78,7 +78,11 @@ export class CreatorIntelligenceService {
     if ('mission' in body) data.mission = text(body.mission, 'mission', 4000);
     if ('operatingPrinciples' in body) data.operatingPrinciples = body.operatingPrinciples === null ? Prisma.JsonNull : json(body.operatingPrinciples, 'operatingPrinciples');
     if ('preferredLanguage' in body) data.preferredLanguage = text(body.preferredLanguage, 'preferredLanguage', 16, true)!;
-    if ('timezone' in body) data.timezone = text(body.timezone, 'timezone', 64, true)!;
+    if ('timezone' in body) {
+      const timezone = text(body.timezone, 'timezone', 64, true)!;
+      try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }); } catch { throw new AuthError('timezone must be a valid IANA time zone', 400); }
+      data.timezone = timezone;
+    }
     if ('costPosture' in body) {
       if (!['FREE_FIRST', 'LOW_COST', 'FLEXIBLE'].includes(String(body.costPosture))) throw new AuthError('Invalid costPosture', 400);
       data.costPosture = String(body.costPosture);
@@ -290,7 +294,7 @@ export class CreatorIntelligenceService {
       this.db.creatorProfile.findUnique({ where: { creatorId } }),
       this.db.creatorGoal.findMany({ where: { creatorId, status: 'ACTIVE' }, take: 20 }),
       this.db.creatorConstraint.findMany({ where: { creatorId, active: true }, take: 30, orderBy: [{ provenance: 'asc' }, { createdAt: 'asc' }] }),
-      this.db.creatorPreference.findMany({ where: { creatorId }, take: 30, orderBy: [{ pinned: 'desc' }, { provenance: 'asc' }, { updatedAt: 'desc' }] }),
+      this.db.creatorPreference.findMany({ where: { creatorId }, take: 30, orderBy: [{ provenance: 'asc' }, { pinned: 'desc' }, { updatedAt: 'desc' }] }),
       this.db.creatorMemory.findMany({ where: { creatorId, archivedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, take: 30, orderBy: [{ pinned: 'desc' }, { provenance: 'asc' }, { updatedAt: 'desc' }] }),
     ]);
     goals.sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9) || a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime());
