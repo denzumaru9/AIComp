@@ -140,6 +140,7 @@ A pure connection lifecycle module now validates a strict non-secret metadata al
 - [x] Add a Creator-owned provider connection metadata model and migration with Creator-leading uniqueness/indexes, cascade ownership, scopes, and lifecycle timestamps; no credential/token columns.
 - [x] Add transactional Creator-scoped create/list/status-transition/revoke service operations with audit events in the same transaction.
 - [x] Add PostgreSQL integration coverage for Creator isolation, secret-field rejection, duplicate connections, lifecycle transitions, revocation, audit events, and cascade deletion.
+- [x] Wire authenticated HTTP endpoints for connection listing, creation, lifecycle updates, and revocation, guarded by dedicated `integration:read` / `integration:manage` permissions.
 - [ ] No secret value is stored in app tables, returned to clients, logged, audited, or indexed.
 - [ ] Provider adapters cannot bypass the invocation gateway or choose a Creator identity.
 - [ ] Request/response size, timeout, retry, concurrency, and rate limits are enforced.
