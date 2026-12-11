@@ -52,8 +52,11 @@ describe('KnowledgeService Creator boundaries', () => {
     });
     expect(db.knowledgeRecord.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        creatorId: 'creator-a',
-        chunks: { create: [expect.objectContaining({ creatorId: 'creator-a', chunkIndex: 0 })] },
+        creator: { connect: { id: 'creator-a' } },
+        source: { connect: { id_creatorId: { id: 'source-a', creatorId: 'creator-a' } } },
+        chunks: { create: [expect.objectContaining({
+          creator: { connect: { id: 'creator-a' } }, chunkIndex: 0,
+        })] },
       }),
       include: { chunks: { orderBy: { chunkIndex: 'asc' } } },
     });
@@ -125,7 +128,9 @@ describe('KnowledgeService Creator boundaries', () => {
     });
     expect(db.evidenceReference.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        creatorId: 'creator-a', recordId: 'record-a', trustClass: 'USER_SUPPLIED',
+        creator: { connect: { id: 'creator-a' } },
+        record: { connect: { id_creatorId: { id: 'record-a', creatorId: 'creator-a' } } },
+        trustClass: 'USER_SUPPLIED',
       }),
     });
     expect(db.securityAuditLog.create).toHaveBeenCalledWith({
