@@ -23,6 +23,7 @@ function makeDb() {
     creator: { findUnique: vi.fn(async () => null) },
     creatorAuthSession: {
       create: vi.fn().mockResolvedValue({ id: 'auth-session-1' }),
+      findUnique: vi.fn().mockResolvedValue(null),
       findFirst: vi.fn().mockResolvedValue({ id: 'auth-session-1', creatorId: 'creator-1' }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findMany: vi.fn().mockResolvedValue([{ id: 'auth-session-1', createdAt: new Date(), lastUsedAt: new Date(), expiresAt: new Date(Date.now() + 10000) }]),
@@ -95,4 +96,14 @@ describe('CreatorAuthService', () => {
       .rejects.toMatchObject({ statusCode: 400 });
   });
 
+  it('rejects refresh-token replay when atomic rotation loses a race', async () => {
+    const { db, creator } = makeDb();
+    db.creatorAuthSession.findUnique.mockResolvedValueOnce({
+      id: 'old-session', creatorId: 'creator-1', revokedAt: null,
+      expiresAt: new Date(Date.now() + 60_000), creator: { ...creator, disabledAt: null },
+    });
+    db.creatorAuthSession.updateMany.mockResolvedValueOnce({ count: 0 });
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    await expect(service.refresh('a-valid-looking-refresh-token')).rejects.toMatchObject({ statusCode: 401 });
+  });
 });
