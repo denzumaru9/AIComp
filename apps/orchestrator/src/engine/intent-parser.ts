@@ -33,7 +33,7 @@ const CATEGORY_RULES: Array<{ category: IntentCategory; pattern: RegExp }> = [
 export class IntentParser {
   parse(input: string): ParsedIntent {
     const original = input.trim();
-    const normalized = original.toLocaleLowerCase('id-ID').replace(/\\s+/g, ' ');
+    const normalized = original.toLocaleLowerCase('id-ID').replace(/\s+/g, ' ');
     const tokens = (normalized.match(/[a-z0-9+#.-]{2,}/g) ?? [])
       .filter((token) => !STOP_WORDS.has(token));
     const match = CATEGORY_RULES.find((rule) => rule.pattern.test(normalized));
