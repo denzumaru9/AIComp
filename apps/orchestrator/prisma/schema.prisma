@@ -7,16 +7,85 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Creator {
+  id             String               @id @default(cuid())
+  email          String               @unique
+  displayName    String
+  passwordHash   String
+  disabledAt     DateTime?
+  sessions       Session[]
+  authSessions   CreatorAuthSession[]
+  permissions    CreatorPermission[]
+  auditLogs      SecurityAuditLog[]
+  safetyState    CreatorSafetyState?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+}
+
+model CreatorAuthSession {
+  id               String    @id @default(cuid())
+  creatorId        String
+  creator          Creator   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+
+  @@index([creatorId, expiresAt])
+}
+
+model CreatorPermission {
+  id        String   @id @default(cuid())
+  creatorId String
+  creator   Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  resource  String
+  action    String
+  granted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([creatorId, resource, action])
+  @@index([creatorId, granted])
+}
+
+model SecurityAuditLog {
+  id        String   @id @default(cuid())
+  creatorId String?
+  creator   Creator? @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+  action    String
+  outcome   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([creatorId, createdAt])
+  @@index([action, createdAt])
+}
+
+model CreatorSafetyState {
+  id               String   @id @default(cuid())
+  creatorId        String   @unique
+  creator          Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  emergencyStopped Boolean  @default(false)
+  reason           String?
+  stoppedAt        DateTime?
+  updatedAt        DateTime @updatedAt
+}
+
 model Session {
   id          String        @id @default(cuid())
   projectName String
   sessionId   String        @unique
   teamName    String?
   status      SessionStatus @default(ACTIVE)
+  creatorId   String?
+  creator     Creator?      @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   createdAt   DateTime      @default(now())
   lastActive  DateTime      @updatedAt
   metadata    Json?
   conversation Conversation?
+
+  @@index([creatorId, status, lastActive])
 }
 
 enum SessionStatus {
