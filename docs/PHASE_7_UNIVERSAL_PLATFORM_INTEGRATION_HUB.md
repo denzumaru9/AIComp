@@ -115,7 +115,8 @@ A provider adapter cannot select its own Creator identity, bypass authorization,
 - [x] Separate read-only from write-capable operations and set human confirmation as the default for writes.
 - [x] Implement a static provider/capability registry with strict schemas and deterministic tests.
 - [x] Implement a pure fail-closed invocation policy covering Creator ownership, connection state, explicit Creator permission, Emergency Stop, exact scopes, write confirmation, and critical-risk denial.
-- [ ] Add Creator-scoped connection metadata only after schema and deletion/retention review.
+- [x] Add a pure connection-metadata allowlist and lifecycle state machine with Creator-match checks, terminal revocation/expiry, idempotent transitions, and deterministic tests.
+- [ ] Persist Creator-scoped connection metadata only after schema and deletion/retention review.
 - [ ] Add a dedicated secret-management interface; no raw secret persistence.
 - [ ] Add OAuth state/nonce/PKCE and callback security tests before enabling any OAuth provider.
 - [ ] Add the server-side invocation gateway with per-capability authorization, quotas, timeouts, idempotency, and audit.
@@ -131,10 +132,12 @@ Invocation lookup additionally requires both the provider status and the individ
 
 A separate pure policy function (`evaluateProviderInvocation`) fails closed unless the verified Creator context matches the connection owner, provider and capability are enabled, the connection is active, Creator permission is explicitly allowed, Emergency Stop is off, all declared scopes are granted, and any required human confirmation has been validated by the caller. It also rejects critical-risk capabilities and write-capability definitions that omit mandatory confirmation. The policy performs no database access, secret resolution, or external calls. The confirmation flag is a trusted gateway input, not a substitute for implementing fresh, Creator- and capability-bound approval records.
 
+A pure connection lifecycle module now validates a strict non-secret metadata allowlist (`creatorId`, provider ID, account label, granted scopes, and lifecycle status) and rejects additional fields such as token/secret values. Its transition function checks the acting Creator against the connection owner, validates timestamps, supports idempotent repeated transitions, and makes revoked/expired states terminal. This is a domain policy only: no database persistence, audit transaction, credential invalidation, or API route has been added yet.
+
 ## 8. Acceptance criteria
 
-- [x] Unknown providers and capabilities are denied by the registry; a pure policy function now covers connection state, Creator permission, Emergency Stop, scope matching, and confirmation gates. Persisted connections, fresh approval records, and gateway enforcement remain future work.
-- [ ] Every connection and invocation is Creator-scoped and cross-Creator access is tested.
+- [x] Unknown providers and capabilities are denied by the registry; pure policies cover connection state, Creator permission, Emergency Stop, scope matching, confirmation gates, metadata allowlisting, and lifecycle transitions.
+- [ ] Persisted connections and every invocation are Creator-scoped, with database-backed cross-Creator isolation tests.
 - [ ] No secret value is stored in app tables, returned to clients, logged, audited, or indexed.
 - [ ] Provider adapters cannot bypass the invocation gateway or choose a Creator identity.
 - [ ] Request/response size, timeout, retry, concurrency, and rate limits are enforced.
