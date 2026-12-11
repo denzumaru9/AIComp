@@ -6,6 +6,11 @@ import {
   signAccessToken,
   verifyAccessToken,
   verifyPassword,
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateRecoveryCode,
+  generateTotpSecret,
+  verifyTotpCode,
   type AccessTokenClaims,
 } from './crypto.js';
 
@@ -27,11 +32,14 @@ export interface SafeCreator {
   createdAt: Date;
 }
 
+export interface MfaChallengeResult { mfaRequired: true; challengeToken: string }
+
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
   accessTokenExpiresAt: number;
   creator: SafeCreator;
+  recoveryCodes?: string[];
 }
 
 export class AuthError extends Error {
@@ -66,7 +74,7 @@ export class CreatorAuthService {
 
     const passwordHash = await hashPassword(input.password);
     try {
-      const creator = await this.db.$transaction(async (tx) => {
+      const registration = await this.db.$transaction(async (tx) => {
         const created = await tx.creator.create({
           data: { email, displayName, passwordHash },
           select: { id: true, email: true, displayName: true, createdAt: true },
@@ -77,12 +85,18 @@ export class CreatorAuthService {
           })),
         });
         await tx.creatorSafetyState.create({ data: { creatorId: created.id } });
+        const recoveryCodes = Array.from({ length: 10 }, () => generateRecoveryCode());
+        await tx.creatorRecoveryCode.createMany({
+          data: recoveryCodes.map((code) => ({
+            creatorId: created.id, purpose: 'ACCOUNT_RECOVERY', codeHash: hashOpaqueToken(code),
+          })),
+        });
         await tx.securityAuditLog.create({
           data: { creatorId: created.id, action: 'creator.register', outcome: 'success' },
         });
-        return created;
+        return { creator: created, recoveryCodes };
       });
-      return this.issueSession(creator);
+      return { ...await this.issueSession(registration.creator), recoveryCodes: registration.recoveryCodes };
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
         throw new AuthError('Unable to create account with these details', 409);
@@ -91,7 +105,7 @@ export class CreatorAuthService {
     }
   }
 
-  async login(emailInput: string, password: string): Promise<AuthTokens> {
+  async login(emailInput: string, password: string): Promise<AuthTokens | MfaChallengeResult> {
     const email = emailInput.trim().toLowerCase();
     const creator = await this.db.creator.findUnique({ where: { email } });
     if (!creator || creator.disabledAt || !(await verifyPassword(password, creator.passwordHash))) {
@@ -101,9 +115,195 @@ export class CreatorAuthService {
       throw new AuthError('Email or password is incorrect');
     }
     await this.db.securityAuditLog.create({
-      data: { creatorId: creator.id, action: 'creator.login', outcome: 'success' },
+      data: { creatorId: creator.id, action: 'creator.login', outcome: creator.mfaEnabled ? 'mfa_required' : 'success' },
+    });
+    if (creator.mfaEnabled) return this.createMfaChallenge(creator.id);
+    return this.issueSession(creator);
+  }
+
+  private async createMfaChallenge(creatorId: string): Promise<MfaChallengeResult> {
+    const challengeToken = randomOpaqueToken(32);
+    await this.db.creatorMfaChallenge.create({
+      data: {
+        creatorId,
+        challengeTokenHash: hashOpaqueToken(challengeToken),
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      },
+    });
+    return { mfaRequired: true, challengeToken };
+  }
+
+  async verifyMfaChallenge(challengeToken: string, codeInput: string): Promise<AuthTokens> {
+    if (!challengeToken || challengeToken.length > 256 || !codeInput || codeInput.length > 32) {
+      throw new AuthError('MFA challenge is invalid');
+    }
+    const challenge = await this.db.creatorMfaChallenge.findUnique({
+      where: { challengeTokenHash: hashOpaqueToken(challengeToken) },
+      include: { creator: true },
+    });
+    if (!challenge || challenge.consumedAt || challenge.expiresAt <= new Date()
+      || challenge.creator.disabledAt || !challenge.creator.mfaEnabled
+      || !challenge.creator.totpSecretEncrypted) {
+      throw new AuthError('MFA challenge has expired. Please sign in again.');
+    }
+
+    const creator = challenge.creator;
+    const code = codeInput.trim().toUpperCase();
+    const secret = decryptTotpSecret(creator.totpSecretEncrypted, this.secret);
+    const step = verifyTotpCode(secret, code, Date.now(), creator.lastTotpStep ?? -1);
+    let verified = false;
+
+    if (step !== null) {
+      const updated = await this.db.creator.updateMany({
+        where: {
+          id: creator.id,
+          mfaEnabled: true,
+          OR: [{ lastTotpStep: null }, { lastTotpStep: { lt: step } }],
+        },
+        data: { lastTotpStep: step },
+      });
+      verified = updated.count === 1;
+    }
+
+    if (!verified) {
+      const recoveryCode = await this.db.creatorRecoveryCode.findFirst({
+        where: {
+          creatorId: creator.id,
+          purpose: 'MFA_BACKUP',
+          codeHash: hashOpaqueToken(code),
+          usedAt: null,
+        },
+        select: { id: true },
+      });
+      if (recoveryCode) {
+        const used = await this.db.creatorRecoveryCode.updateMany({
+          where: { id: recoveryCode.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        verified = used.count === 1;
+      }
+    }
+    if (!verified) throw new AuthError('Authenticator code or backup code is incorrect', 403);
+
+    const consumed = await this.db.creatorMfaChallenge.updateMany({
+      where: { id: challenge.id, consumedAt: null, expiresAt: { gt: new Date() } },
+      data: { consumedAt: new Date() },
+    });
+    if (consumed.count !== 1) throw new AuthError('MFA challenge has already been used');
+    await this.db.securityAuditLog.create({
+      data: { creatorId: creator.id, action: 'creator.mfa.login', outcome: 'success' },
     });
     return this.issueSession(creator);
+  }
+
+  async setupMfa(creatorId: string, password: string) {
+    const creator = await this.db.creator.findUnique({ where: { id: creatorId } });
+    if (!creator || creator.disabledAt || !(await verifyPassword(password, creator.passwordHash))) {
+      throw new AuthError('Password verification failed', 403);
+    }
+    if (creator.mfaEnabled) throw new AuthError('MFA is already enabled');
+    const secret = generateTotpSecret();
+    await this.db.creator.update({
+      where: { id: creatorId },
+      data: { pendingTotpSecretEncrypted: encryptTotpSecret(secret, this.secret) },
+    });
+    const label = encodeURIComponent(`AIComp:${creator.email}`);
+    const issuer = encodeURIComponent('AIComp');
+    const otpauthUri = `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+    return { secret, otpauthUri };
+  }
+
+  async enableMfa(creatorId: string, code: string): Promise<string[]> {
+    const creator = await this.db.creator.findUnique({ where: { id: creatorId } });
+    if (!creator || creator.mfaEnabled || !creator.pendingTotpSecretEncrypted) {
+      throw new AuthError('Start MFA setup before enabling it');
+    }
+    const secret = decryptTotpSecret(creator.pendingTotpSecretEncrypted, this.secret);
+    const step = verifyTotpCode(secret, code);
+    if (step === null) throw new AuthError('Authenticator code is incorrect', 403);
+    const recoveryCodes = Array.from({ length: 10 }, () => generateRecoveryCode());
+    await this.db.$transaction([
+      this.db.creator.update({
+        where: { id: creatorId },
+        data: {
+          mfaEnabled: true,
+          totpSecretEncrypted: creator.pendingTotpSecretEncrypted,
+          pendingTotpSecretEncrypted: null,
+          lastTotpStep: step,
+        },
+      }),
+      this.db.creatorRecoveryCode.deleteMany({ where: { creatorId, purpose: 'MFA_BACKUP' } }),
+      this.db.creatorRecoveryCode.createMany({
+        data: recoveryCodes.map((recoveryCode) => ({
+          creatorId, purpose: 'MFA_BACKUP', codeHash: hashOpaqueToken(recoveryCode),
+        })),
+      }),
+      this.db.securityAuditLog.create({
+        data: { creatorId, action: 'creator.mfa.enable', outcome: 'success' },
+      }),
+    ]);
+    return recoveryCodes;
+  }
+
+  async disableMfa(creatorId: string, password: string, code: string): Promise<void> {
+    const creator = await this.db.creator.findUnique({ where: { id: creatorId } });
+    if (!creator || !creator.mfaEnabled || !creator.totpSecretEncrypted
+      || !(await verifyPassword(password, creator.passwordHash))) {
+      throw new AuthError('Password verification failed', 403);
+    }
+    const secret = decryptTotpSecret(creator.totpSecretEncrypted, this.secret);
+    const step = verifyTotpCode(secret, code, Date.now(), creator.lastTotpStep ?? -1);
+    if (step === null) throw new AuthError('Authenticator code is incorrect or already used', 403);
+    await this.db.$transaction([
+      this.db.creator.update({
+        where: { id: creatorId },
+        data: {
+          mfaEnabled: false,
+          totpSecretEncrypted: null,
+          pendingTotpSecretEncrypted: null,
+          lastTotpStep: null,
+        },
+      }),
+      this.db.creatorRecoveryCode.deleteMany({ where: { creatorId, purpose: 'MFA_BACKUP' } }),
+      this.db.securityAuditLog.create({
+        data: { creatorId, action: 'creator.mfa.disable', outcome: 'success' },
+      }),
+    ]);
+  }
+
+  async recoverAccount(emailInput: string, recoveryCodeInput: string, newPassword: string): Promise<void> {
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      throw new AuthError('New password must contain 12–128 characters', 400);
+    }
+    const email = emailInput.trim().toLowerCase();
+    const creator = await this.db.creator.findUnique({ where: { email } });
+    if (!creator || creator.disabledAt) throw new AuthError('Recovery could not be completed', 403);
+    const recovery = await this.db.creatorRecoveryCode.findFirst({
+      where: {
+        creatorId: creator.id,
+        purpose: 'ACCOUNT_RECOVERY',
+        codeHash: hashOpaqueToken(recoveryCodeInput.trim().toUpperCase()),
+        usedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!recovery) throw new AuthError('Recovery could not be completed', 403);
+    const used = await this.db.creatorRecoveryCode.updateMany({
+      where: { id: recovery.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    if (used.count !== 1) throw new AuthError('Recovery code has already been used', 403);
+    const passwordHash = await hashPassword(newPassword);
+    await this.db.$transaction([
+      this.db.creator.update({ where: { id: creator.id }, data: { passwordHash } }),
+      this.db.creatorAuthSession.updateMany({
+        where: { creatorId: creator.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+      this.db.securityAuditLog.create({
+        data: { creatorId: creator.id, action: 'creator.account.recovery', outcome: 'success' },
+      }),
+    ]);
   }
 
   async refresh(refreshToken: string): Promise<AuthTokens> {
@@ -225,6 +425,7 @@ export class CreatorAuthService {
       permissions: permissions.map((item) => `${item.resource}:${item.action}`),
       emergencyStopped: safetyState?.emergencyStopped ?? false,
       emergencyStopReason: safetyState?.reason ?? null,
+      mfaEnabled: (await this.db.creator.findUnique({ where: { id: creatorId }, select: { mfaEnabled: true } }))?.mfaEnabled ?? false,
     };
   }
 
