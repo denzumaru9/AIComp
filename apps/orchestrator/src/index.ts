@@ -18,7 +18,6 @@ async function main() {
   const config = loadConfig();
   const db = getDb();
   const authService = new CreatorAuthService(db, config.AICOMP_AUTH_SECRET);
-  const authService = new CreatorAuthService(getDb(), config.AICOMP_AUTH_SECRET);
   const hookSecret = process.env.AICOMP_HOOK_SECRET || randomBytes(32).toString('hex');
   process.env.AICOMP_HOOK_SECRET = hookSecret;
   console.log('[AIComp] Starting Session Gateway...');
@@ -43,8 +42,6 @@ async function main() {
   // HTTP server handles both hooks (POST /hooks/event) and WebSocket upgrades
   const hookHandler = hookReceiver.handler();
   const httpServer = http.createServer((req, res) => {
-    void authHandler(req, res).then((handled) => {
-      if (handled) return;
     void authHandler(req, res).then((handled) => {
       if (handled) return;
       if (req.method === 'GET' && req.url === '/health') {
