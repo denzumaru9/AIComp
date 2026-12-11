@@ -3,7 +3,7 @@ const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
 
 const API_URL = process.env.E2E_API_URL || 'http://localhost:4000';
-const WEB_URL = process.env.E2E_WEB_URL || 'http://127.0.0.1:3000';
+const WEB_URL = process.env.E2E_WEB_URL || 'http://localhost:3000';
 const WEB_ORIGIN = new URL(WEB_URL).origin;
 const BOOTSTRAP_TOKEN = process.env.AICOMP_CREATOR_BOOTSTRAP_TOKEN;
 const PASSWORD = 'E2E-only-password-2026!';
@@ -78,13 +78,12 @@ async function main() {
     await cookieProbe.close();
 
     const oldRefreshValue = refreshCookie.value;
-    const rotated = await a1.page.evaluate(async () => {
-      const response = await fetch('http://127.0.0.1:4000/auth/refresh', {
-        method: 'POST', credentials: 'include',
-      });
-      return response.status;
-    });
-    assert.equal(rotated, 200, 'Browser refresh must succeed');
+    const refreshResponsePromise = a1.page.waitForResponse((response) =>
+      response.url().endsWith('/auth/refresh') && response.request().method() === 'POST');
+    await a1.page.reload({ waitUntil: 'domcontentloaded' });
+    const refreshResponse = await refreshResponsePromise;
+    assert.equal(refreshResponse.status(), 200, 'Browser session refresh must succeed after reload');
+    await a1.page.getByText(creatorA.creator.displayName, { exact: true }).waitFor({ state: 'visible' });
     const replay = await request('/auth/refresh', {
       method: 'POST',
       headers: { Origin: WEB_ORIGIN, Cookie: refreshCookie.name + '=' + oldRefreshValue },
