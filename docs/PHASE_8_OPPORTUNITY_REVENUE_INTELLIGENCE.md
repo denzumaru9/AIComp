@@ -12,6 +12,7 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - Each linked evidence reference can be labeled `WEAK`, `MODERATE`, or `STRONG`, with a bounded note; labels are metadata only and do not alter the deterministic score or confidence.
 - Read-only comparison accepts 2–10 unique record IDs, fetches only records owned by the authenticated Creator, and ranks them by score with deterministic tie-breakers.
 - Opportunity evidence is linked through `OpportunityEvidenceReference` to Creator-owned `EvidenceReference` rows, which point to `KnowledgeRecord` and `KnowledgeSource`.
+- Opportunity detail reads expose the persisted record freshness state, source policy state, retrieval/version metadata, and a derived `evidenceStatus` (`CURRENT`, `STALE`, `UNKNOWN`, `SUPERSEDED`, or `SOURCE_NOT_APPROVED`). This is a read-only snapshot of stored metadata, not a live source refresh.
 - Creation verifies each evidence ID belongs to the authenticated Creator and is attached to a current KnowledgeRecord from an approved KnowledgeSource. Missing, stale, paused/revoked, and cross-Creator references are rejected.
 
 ## Assessment rules
@@ -28,11 +29,16 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 ## Deliberate limitations
 - This is deterministic triage, not generative AI, live market research, a revenue forecast, or a guarantee of income.
 - No external market data ingestion, CRM integration, customer outreach, pricing recommendation, financial decision, or automated business action.
-- Evidence references are deduplicated by Creator, knowledge record, content hash, and locator; repeated searches reuse the same reference. Existing duplicate rows are consolidated by the migration while preserving opportunity links.
+- Evidence references are deduplicated by Creator, knowledge record, content hash, and locator; repeated searches reuse the same reference. Existing duplicate rows are consolidated by the migration while preserving opportunity links and carrying over review labels/notes only when the canonical link has no corresponding review metadata.
 - Evidence-quality labels are manual judgments and do not independently verify truth or source reliability.
 - No dashboard UI.
 - Human review must validate the underlying evidence and all scoring inputs before acting on an opportunity.
 
 ## Next targets
-1. Add explicit stale-reference visibility/refresh handling while retaining historical evidence links.
+1. Add a safe, explicit evidence refresh workflow only when a supported source revalidation mechanism exists; current detail reads intentionally do not claim to refresh external sources.
 2. Integrate external market/customer sources only behind Phase 7 authorization and explicit consent.
+
+
+## Latest verification status
+- The earlier successful run `48846215718` predates evidence deduplication and detail freshness visibility.
+- A new CI run is required for the current PR head after the deduplication migration metadata-preservation and freshness-visibility changes. Do not treat earlier CI success as verification of these newer commits.
