@@ -51,6 +51,26 @@ describe('SmartMock Engine components', () => {
     expect(new ResultAggregator().aggregate(plan.tasks).completedTasks).toBe(0);
   });
 
+  it('rejects missing and cyclic task dependencies', () => {
+    const intent = new IntentParser().parse('Buat sistem');
+    const invalidDependency = {
+      intent, warnings: [],
+      tasks: [{ id: 'task-1', title: 'A', description: 'A', assignedAgentId: 'backend-engineer',
+        dependsOn: ['missing'], priority: 'HIGH' as const, acceptanceCriteria: [] }],
+    };
+    const cyclic = {
+      intent, warnings: [],
+      tasks: [
+        { id: 'task-1', title: 'A', description: 'A', assignedAgentId: 'backend-engineer',
+          dependsOn: ['task-2'], priority: 'HIGH' as const, acceptanceCriteria: [] },
+        { id: 'task-2', title: 'B', description: 'B', assignedAgentId: 'qa-tester',
+          dependsOn: ['task-1'], priority: 'MEDIUM' as const, acceptanceCriteria: [] },
+      ],
+    };
+    expect(new RuleEngine().validate(invalidDependency).allowed).toBe(false);
+    expect(new RuleEngine().validate(cyclic).reason).toContain('siklus');
+  });
+
   it('selects relevant specialists for an Indonesian security request', () => {
     const selected = new SmartMockEngine().selectSpecialists('Lakukan audit keamanan server');
     expect(selected).toContain('security-engineer');
