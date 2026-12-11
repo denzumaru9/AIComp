@@ -28,14 +28,14 @@ describe('Creator Intelligence ownership boundaries', () => {
   });
 
   it.each([
-    ['goal update', 'creatorGoal', (service: CreatorIntelligenceService) => service.updateGoal('creator-a', 'guessed-b', { title: 'Changed' })],
-    ['goal delete', 'creatorGoal', (service: CreatorIntelligenceService) => service.deleteGoal('creator-a', 'guessed-b')],
-    ['constraint update', 'creatorConstraint', (service: CreatorIntelligenceService) => service.updateConstraint('creator-a', 'guessed-b', { active: false })],
-    ['constraint delete', 'creatorConstraint', (service: CreatorIntelligenceService) => service.deleteConstraint('creator-a', 'guessed-b')],
-    ['preference delete', 'creatorPreference', (service: CreatorIntelligenceService) => service.deletePreference('creator-a', 'guessed-b')],
-    ['memory update', 'creatorMemory', (service: CreatorIntelligenceService) => service.updateMemory('creator-a', 'guessed-b', { pinned: true })],
-    ['memory archive', 'creatorMemory', (service: CreatorIntelligenceService) => service.deleteMemory('creator-a', 'guessed-b')],
-  ])('%s cannot mutate another Creator record by guessed ID', async (_label, delegateName, operation) => {
+    ['goal update', 'creatorGoal', 'updateMany', (service: CreatorIntelligenceService) => service.updateGoal('creator-a', 'guessed-b', { title: 'Changed' })],
+    ['goal delete', 'creatorGoal', 'deleteMany', (service: CreatorIntelligenceService) => service.deleteGoal('creator-a', 'guessed-b')],
+    ['constraint update', 'creatorConstraint', 'updateMany', (service: CreatorIntelligenceService) => service.updateConstraint('creator-a', 'guessed-b', { active: false })],
+    ['constraint delete', 'creatorConstraint', 'deleteMany', (service: CreatorIntelligenceService) => service.deleteConstraint('creator-a', 'guessed-b')],
+    ['preference delete', 'creatorPreference', 'deleteMany', (service: CreatorIntelligenceService) => service.deletePreference('creator-a', 'guessed-b')],
+    ['memory update', 'creatorMemory', 'updateMany', (service: CreatorIntelligenceService) => service.updateMemory('creator-a', 'guessed-b', { pinned: true })],
+    ['memory archive', 'creatorMemory', 'updateMany', (service: CreatorIntelligenceService) => service.deleteMemory('creator-a', 'guessed-b')],
+   ])('%s cannot mutate another Creator record by guessed ID', async (_label, delegateName, mutationName, operation) => {
     const db = database();
     const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
     await expect(operation(service)).rejects.toBeInstanceOf(AuthError);
@@ -43,7 +43,7 @@ describe('Creator Intelligence ownership boundaries', () => {
       updateMany?: ReturnType<typeof vi.fn>;
       deleteMany?: ReturnType<typeof vi.fn>;
     };
-    const mutation = delegate.updateMany ?? delegate.deleteMany;
+    const mutation = delegate[mutationName as 'updateMany' | 'deleteMany'];
     expect(mutation).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ id: 'guessed-b', creatorId: 'creator-a' }),
     }));
