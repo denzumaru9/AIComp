@@ -48,8 +48,7 @@ export class WebSocketServer {
         next(new Error('Unauthorized'));
       }
     });
-  }\n
-  setAuthService(authService: CreatorAuthService): void {
+  }
     this.authService = authService;
     this.io.use(async (socket, next) => {
       try {
@@ -61,6 +60,13 @@ export class WebSocketServer {
       } catch {
         next(new Error('Unauthorized'));
       }
+    });
+    this.io.on('connection', (socket) => {
+      const token = String(socket.handshake.auth?.token ?? '');
+      socket.use(async (_packet, next) => {
+        try { await authService.authenticate(token); next(); }
+        catch { next(new Error('Authentication expired or revoked')); }
+      });
     });
   }
 
@@ -78,19 +84,13 @@ export class WebSocketServer {
       // Event history is sent only after the client joins a specific session room.
       // Never replay the global stream to every connected client.
 
-      // Send current agent statuses from DB so the UI is immediately up-to-date
-      if (this.db) {
-        try {
-          // Agent status is currently global; do not expose cross-creator activity snapshots.
-        } catch {
-          // Best effort
-        }
-      }
+      // Global agent status is intentionally hidden until it is tenant-scoped.
 
       // Send active session list on connect
       if (this.sessionGateway) {
         try {
-          const sessions = await this.sessionGateway.listSessions(creatorId);
+          try { await this.authService!.requirePermission(creatorId, 'session', 'read'); } catch { socket.emit('session:list', []); return; }
+        const sessions = await this.sessionGateway.listSessions(creatorId);
           socket.emit('session:list', sessions);
         } catch {
           // Best effort
@@ -172,6 +172,7 @@ export class WebSocketServer {
         }
         try {
           await this.authService!.assertNotEmergencyStopped(creatorId);
+          await this.authService!.requirePermission(creatorId, 'assistant', 'chat');
           await this.authService!.requirePermission(creatorId, 'session', 'create');
           const sessionId = await this.sessionGateway.createSession(data.projectName, data.message ?? 'Hello', undefined, creatorId);
           await socket.join(`session:${sessionId}`);
@@ -195,6 +196,7 @@ export class WebSocketServer {
           return;
         }
         try {
+          await this.authService!.requirePermission(creatorId, 'session', 'read');
           if (await this.sessionGateway.hasStoredSession(data.sessionId, creatorId)) {
             for (const room of socket.rooms) {
               if (room.startsWith('session:')) await socket.leave(room);
