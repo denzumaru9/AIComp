@@ -14,7 +14,7 @@ The integration hub is infrastructure, not permission to execute arbitrary actio
 
 ## 2. Initial slice and non-goals
 
-This first slice establishes architecture, contracts, threat boundaries, and phased acceptance criteria only.
+The current implementation establishes the registry and fail-closed policy, Creator-owned non-secret connection metadata, audited persistence, and authenticated management endpoints. It does not yet enable OAuth, provider credentials, live provider calls, or external side effects.
 
 Not enabled in this slice:
 - OAuth authorization, token exchange, refresh, or credential persistence.
@@ -60,7 +60,7 @@ Unknown capabilities are denied by default. No generic `request(url, method, bod
 
 Future Creator-owned connection records may contain provider ID, Creator ID, non-secret account label, granted scope names, lifecycle state, timestamps, and credential-reference metadata. They must never contain raw access tokens, refresh tokens, client secrets, authorization codes, or private keys.
 
-Connection states: pending, active, reauthorization-required, paused, revoked, and error. Every transition is Creator-scoped and audited. Revocation must prevent future capability invocation immediately and initiate credential invalidation through a separately reviewed secret-management integration.
+Implemented metadata lifecycle states: pending, connected, paused, revoked, and expired. Every persisted transition is Creator-scoped and audited in the same database transaction. Revocation is terminal in the metadata state machine. Because no credentials or live invocation exist yet, credential invalidation and immediate provider-side revocation remain future work.
 
 ### 3.4 Credential boundary
 
@@ -132,7 +132,7 @@ Invocation lookup additionally requires both the provider status and the individ
 
 A separate pure policy function (`evaluateProviderInvocation`) fails closed unless the verified Creator context matches the connection owner, provider and capability are enabled, the connection is active, Creator permission is explicitly allowed, Emergency Stop is off, all declared scopes are granted, and any required human confirmation has been validated by the caller. It also rejects critical-risk capabilities and write-capability definitions that omit mandatory confirmation. The policy performs no database access, secret resolution, or external calls. The confirmation flag is a trusted gateway input, not a substitute for implementing fresh, Creator- and capability-bound approval records.
 
-A pure connection lifecycle module now validates a strict non-secret metadata allowlist (`creatorId`, provider ID, account label, granted scopes, and lifecycle status) and rejects additional fields such as token/secret values. Its transition function checks the acting Creator against the connection owner, validates timestamps, supports idempotent repeated transitions, and makes revoked/expired states terminal. This is a domain policy only: no database persistence, audit transaction, credential invalidation, or API route has been added yet.
+A pure connection lifecycle module validates a strict non-secret metadata allowlist (`creatorId`, provider ID, account label, granted scopes, and lifecycle status) and rejects additional fields such as token/secret values. Its transition function checks the acting Creator against the connection owner, validates timestamps, supports idempotent repeated transitions, and makes revoked/expired states terminal. The Prisma model persists only this non-secret metadata. `ProviderConnectionService` performs Creator-scoped create/list/status-transition/revoke operations and writes audit events transactionally. Authenticated HTTP endpoints are exposed under `/creator/integrations/connections`; reads require `integration:read`, while mutations require `integration:manage`. These endpoints manage metadata only and do not perform OAuth, credential exchange, provider API calls, or other external effects.
 
 ## 8. Acceptance criteria
 
@@ -141,7 +141,7 @@ A pure connection lifecycle module now validates a strict non-secret metadata al
 - [x] Add transactional Creator-scoped create/list/status-transition/revoke service operations with audit events in the same transaction.
 - [x] Add PostgreSQL integration coverage for Creator isolation, secret-field rejection, duplicate connections, lifecycle transitions, revocation, audit events, and cascade deletion.
 - [x] Wire authenticated HTTP endpoints for connection listing, creation, lifecycle updates, and revocation, guarded by dedicated `integration:read` / `integration:manage` permissions.
-- [ ] No secret value is stored in app tables, returned to clients, logged, audited, or indexed.
+- [x] No secret value is stored in the new provider-connection table or returned by its management API; the schema has no token/secret columns and request fields are strictly allowlisted. (Broader future secret-management and logging review remains required.)
 - [ ] Provider adapters cannot bypass the invocation gateway or choose a Creator identity.
 - [ ] Request/response size, timeout, retry, concurrency, and rate limits are enforced.
 - [ ] Emergency Stop blocks new invocations and safely handles in-flight operations.
