@@ -355,6 +355,27 @@ describe('creator intelligence HTTP boundary', () => {
   });
 
 
+
+  it('exposes Creator-scoped human opportunity review annotations', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const opportunities = {
+      review: vi.fn().mockResolvedValue({ id: 'opp-a', reviewStatus: 'REVIEWED' }),
+    };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, opportunities);
+    const response = await fetch(`${base}/creator/opportunities/opp-a/review`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'REVIEWED', note: 'Checked manually.' }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ opportunity: { id: 'opp-a', reviewStatus: 'REVIEWED' } });
+    expect(opportunities.review).toHaveBeenCalledWith('creator-authenticated', 'opp-a', { status: 'REVIEWED', note: 'Checked manually.' });
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
+  });
+
   it('exposes Creator-scoped read-only opportunity comparison', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
