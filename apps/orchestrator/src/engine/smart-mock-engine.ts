@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@aicomp/shared';
+import type { AgentEvent, EvaluationRecord, ExecutionReceipt } from '@aicomp/shared';
 import { AGENT_ROLE_MAP, generateEventId, generateRunId } from '@aicomp/shared';
 import type { AgentEventCallback } from '../adapters/adapter.js';
 import { IntentParser } from './intent-parser.js';
@@ -8,6 +8,7 @@ import { AgentRouter } from './agent-router.js';
 import { RuleEngine } from './rule-engine.js';
 import { ResultAggregator } from './result-aggregator.js';
 import { SmartIntelligenceCore } from './smart-intelligence-core.js';
+import { EvaluationEngine } from './evaluation-engine.js';
 
 export interface MockExecutionSummary {
   runId: string;
@@ -21,6 +22,7 @@ export interface MockExecutionSummary {
   decisionSummary?: string;
   intelligenceMode?: 'DETERMINISTIC_RULES';
   requestId?: string;
+  evaluations?: EvaluationRecord[];
 }
 
 export class SmartMockEngine {
@@ -31,6 +33,7 @@ export class SmartMockEngine {
   private readonly rules = new RuleEngine();
   private readonly aggregator = new ResultAggregator();
   private readonly intelligence = new SmartIntelligenceCore();
+  private readonly evaluator = new EvaluationEngine();
 
   selectSpecialists(prompt: string, targetAgent?: string, limit = 4): string[] {
     const intent = this.parser.parse(prompt);
@@ -156,6 +159,16 @@ export class SmartMockEngine {
     }
 
     const aggregated = this.aggregator.aggregate(plan.tasks, validation.warnings);
+    const evaluations = intelligence.plan.tasks.map((workPackage): EvaluationRecord => {
+      const receipt: ExecutionReceipt = {
+        taskId: workPackage.id,
+        state: 'SIMULATED',
+        executor: 'RULE_ENGINE',
+        evidenceRefs: [],
+        limitations: ['SmartMock tidak menjalankan model atau tool eksternal.'],
+      };
+      return this.evaluator.evaluate(workPackage, receipt);
+    });
     await emit('cea', 'assistant', {
       text: `## Laporan CEA — Simulasi\n\n- **Status:** ${aggregated.status}\n- **Kategori:** ${intent.category}\n- **Spesialis:** ${aggregated.selectedAgents.join(', ')}\n- **Work package disimulasikan:** ${aggregated.results.length}\n- **Keputusan:** ${intelligence.decision.summary}\n- **Hasil:** ${aggregated.summary}\n- **Peringatan:** ${aggregated.warnings.join(' ') || 'Tidak ada.'}\n\n**Batasan:** ${aggregated.disclaimer}`,
     });
@@ -174,7 +187,7 @@ export class SmartMockEngine {
       warnings: aggregated.warnings,
       decisionDisposition: intelligence.decision.disposition,
       decisionSummary: intelligence.decision.summary,
-      intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+      intelligenceMode: intelligence.mode, requestId: intelligence.requestId, evaluations,
     };
   }
 
