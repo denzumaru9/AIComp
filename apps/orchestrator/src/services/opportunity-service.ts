@@ -171,7 +171,7 @@ export class OpportunityService {
       await tx.securityAuditLog.create({
         data: {
           creatorId, action: 'opportunity.review', outcome: 'success',
-          metadata: { opportunityId: id, reviewStatus: body.status, evidenceQualityCount: normalized.length },
+          metadata: { opportunityId: id, reviewStatus: body.status as typeof statuses[number], evidenceQualityCount: normalized.length },
         },
       });
       return tx.opportunityRecord.findFirst({ where: { id, creatorId }, include: { evidenceReferences: true } });
