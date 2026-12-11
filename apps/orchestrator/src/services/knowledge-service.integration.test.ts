@@ -71,6 +71,29 @@ describe.skipIf(!databaseUrlAvailable)('KnowledgeService PostgreSQL integration'
     expect(await db.knowledgeRecord.count({ where: { creatorId: creatorB } })).toBe(0);
   });
 
+  it('replays identical requests but rejects idempotency-key reuse with changed metadata', async () => {
+    const key = `integration-idempotency-${randomUUID()}`;
+    const input = {
+      title: 'Stable request identity',
+      content: 'The exact content remains unchanged for this idempotency test.',
+    };
+    const first = await service.createTextRecord(creatorA, input, key);
+    const replay = await service.createTextRecord(creatorA, input, key);
+
+    expect(first.replayed).toBe(false);
+    expect(replay.replayed).toBe(true);
+    expect(replay.record.id).toBe(first.record.id);
+
+    await expect(service.createTextRecord(creatorA, {
+      ...input,
+      title: 'Changed title',
+    }, key)).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(await db.knowledgeIngestionJob.count({
+      where: { creatorId: creatorA, idempotencyKey: key },
+    })).toBe(1);
+  });
+
   it('does not allow one Creator to delete another Creator record', async () => {
     const created = await service.createTextRecord(creatorB, {
       title: 'Private Creator B record',
