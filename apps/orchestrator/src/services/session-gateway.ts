@@ -164,7 +164,7 @@ export class SessionGateway {
       await this.db.session.upsert({
         where: { sessionId },
         update: { projectName, status: 'ACTIVE' },
-        create: { projectName, sessionId, status: 'ACTIVE' },
+        create: { projectName, sessionId, status: 'ACTIVE', ...(creatorId ? { creatorId } : {}) },
       });
       const conversation = await this.db.conversation.upsert({
         where: { sessionId },
@@ -250,7 +250,7 @@ export class SessionGateway {
     if (!saved || saved.status === 'STOPPED') {
       throw new Error(`Session is not available: ${sessionId}`);
     }
-    await this.openSession(saved.projectName, message, sessionId, targetAgent);
+    await this.openSession(saved.projectName, message, sessionId, targetAgent, saved.creatorId ?? undefined);
   }
 
   async getSessionMessages(sessionId: string): Promise<Array<{
@@ -329,7 +329,7 @@ export class SessionGateway {
     }
   }
 
-  async stopAll(): Promise<void> {
+  async stopCreatorSessions(creatorId: string): Promise<void> {\n    const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });\n    for (const session of sessions) {\n      await this.stopSession(session.sessionId);\n    }\n  }\n\n  async stopAll(): Promise<void> {
     for (const timer of this.idleTimers.values()) clearTimeout(timer);
     this.idleTimers.clear();
     const sessionIds = [...this.sessions.keys()];
