@@ -166,7 +166,8 @@ export default function HomePage() {
     setAccount(result);
     setMfaBackupCodes([]);
   };
-\n  const loadSecurity = async () => {
+
+  const loadSecurity = async () => {
     const response = await fetch(`${API_URL}/security/sessions`, {
       headers: { Authorization: `Bearer ${getAccessToken()}` },
       cache: 'no-store',
