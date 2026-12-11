@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createHash } from 'node:crypto';
+import type Redis from 'ioredis';
 import type { PrismaClient } from '@prisma/client';
 import { AuthError, CreatorAuthService } from './creator-auth-service.js';
 import type { AccessTokenClaims } from './crypto.js';
@@ -59,9 +61,28 @@ function getBearer(req: IncomingMessage): string {
   return header.startsWith('Bearer ') ? header.slice(7) : '';
 }
 
-function createRateLimiter() {
+function createRateLimiter(redis?: Redis) {
   const buckets = new Map<string, { count: number; resetAt: number }>();
-  return (key: string): boolean => {
+  return async (key: string): Promise<boolean> => {
+    if (redis) {
+      const digest = createHash('sha256').update(key).digest('hex');
+      const redisKey = `aicomp:auth-rate-limit:${digest}`;
+      try {
+        const count = Number(await redis.eval(
+          "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; return count",
+          1,
+          redisKey,
+          String(RATE_WINDOW_MS),
+        ));
+        if (!Number.isSafeInteger(count) || count < 1) throw new Error('Redis returned an invalid rate-limit count');
+        return count <= RATE_LIMIT;
+      } catch {
+        // Fail closed: authentication must not silently lose abuse protection when Redis is unavailable.
+        throw new AuthError('Authentication rate limiter is temporarily unavailable', 503);
+      }
+    }
+
+    // In-memory fallback is for isolated unit tests only. Production wiring always supplies Redis.
     const now = Date.now();
     const current = buckets.get(key);
     if (!current || current.resetAt <= now) {
@@ -76,8 +97,13 @@ function createRateLimiter() {
   };
 }
 
-export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthService, onEmergencyStop?: (creatorId: string) => Promise<void>) {
-  const allowAttempt = createRateLimiter();
+export function createCreatorAuthHandler(
+  _db: PrismaClient,
+  auth: CreatorAuthService,
+  onEmergencyStop?: (creatorId: string) => Promise<void>,
+  rateLimitRedis?: Redis,
+) {
+  const allowAttempt = createRateLimiter(rateLimitRedis);
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (!url.pathname.startsWith('/auth/') && !url.pathname.startsWith('/security/')) return false;
@@ -118,7 +144,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
         const body = await readBody(req);
         const email = typeof body.email === 'string' ? body.email : '';
         const ip = req.socket.remoteAddress ?? 'unknown';
-        if (!allowAttempt(`ip:${ip}`) || !allowAttempt(`email:${email.toLowerCase()}`)) throw new AuthError('Too many attempts. Try again later.', 429);
+        if (!(await allowAttempt(`ip:${ip}`)) || !(await allowAttempt(`email:${email.toLowerCase()}`))) throw new AuthError('Too many attempts. Try again later.', 429);
         const result = url.pathname === '/auth/register'
           ? await auth.register({
               email,
@@ -145,7 +171,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
       if (req.method === 'POST' && url.pathname === '/auth/mfa/verify') {
         const body = await readBody(req);
         const ip = req.socket.remoteAddress ?? 'unknown';
-        if (!allowAttempt(`mfa-ip:${ip}`)) throw new AuthError('Too many MFA attempts. Try again later.', 429);
+        if (!(await allowAttempt(`mfa-ip:${ip}`))) throw new AuthError('Too many MFA attempts. Try again later.', 429);
         if (typeof body.challengeToken !== 'string' || typeof body.code !== 'string') {
           throw new AuthError('MFA challenge token and code are required', 400);
         }
