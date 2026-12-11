@@ -23,8 +23,8 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - The supplied demand count, fit, readiness, and qualitative revenue potential remain inputs that require human substantiation; linked/current/approved provenance does not establish that a claim is true.
 
 ## Verification checkpoint
-- CI run `48846215718` passed on exact PR head `c971cba1d9bad2cb3a4e9bb3077b2ba4ce451b97`: Prisma generation and validation, workspace typecheck, integration migrations, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
-- This passing run includes the human-review annotation and evidence-quality implementation. The evidence-deduplication constraint and migration are newer and require a fresh CI run.
+- CI run `48848467934` passed on exact PR head `428eb1f6451413871fd240e933dc54c0f2b53543`: Prisma generation and validation, workspace typecheck, integration migrations, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
+- This run verifies evidence deduplication and opportunity detail freshness visibility as implemented at that head. A subsequent migration refinement makes duplicate review metadata aggregation deterministic and requires a new CI run.
 
 ## Deliberate limitations
 - This is deterministic triage, not generative AI, live market research, a revenue forecast, or a guarantee of income.
@@ -40,5 +40,5 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 
 
 ## Latest verification status
-- The earlier successful run `48846215718` predates evidence deduplication and detail freshness visibility.
-- A new CI run is required for the current PR head after the deduplication migration metadata-preservation and freshness-visibility changes. Do not treat earlier CI success as verification of these newer commits.
+- CI run `48848467934` passed on commit `428eb1f6451413871fd240e933dc54c0f2b53543` with all verification steps successful.
+- Commit `9f7e000c264d2996f9e93139005ae33d7faebee9` refines migration review-metadata consolidation to be deterministic. It is not covered by that earlier CI run and requires fresh verification.
