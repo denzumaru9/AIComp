@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { PrismaClient } from '@prisma/client';
 import { AuthError, CreatorAuthService } from '../security/creator-auth-service.js';
 import { CreatorIntelligenceService } from './creator-intelligence-service.js';
+import { KnowledgeService } from './knowledge-service.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -35,6 +36,7 @@ export function createCreatorIntelligenceHandler(
   _db: PrismaClient,
   auth: CreatorAuthService,
   intelligence: CreatorIntelligenceService,
+  knowledge?: KnowledgeService,
 ) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -143,6 +145,32 @@ export function createCreatorIntelligenceHandler(
       }
       if (path === '/creator/context' && method === 'GET') {
         send(res, 200, { context: await intelligence.buildContext(identity.creatorId) });
+        return true;
+      }
+
+      if (path === '/creator/knowledge' && method === 'POST') {
+        if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
+        const key = req.headers['idempotency-key'];
+        if (typeof key !== 'string') throw new AuthError('Idempotency-Key header is required', 400);
+        const result = await knowledge.createTextRecord(identity.creatorId, await readBody(req), key);
+        send(res, result.replayed ? 200 : 201, result);
+        return true;
+      }
+      if (path === '/creator/knowledge' && method === 'GET') {
+        if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
+        send(res, 200, { records: await knowledge.listRecords(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
+        return true;
+      }
+      if (path === '/creator/knowledge/search' && method === 'GET') {
+        if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
+        send(res, 200, await knowledge.search(identity.creatorId, url.searchParams.get('q'), url.searchParams.get('limit') ?? undefined));
+        return true;
+      }
+      const knowledgeRecord = path.match(/^\\/creator\\/knowledge\\/records\\/([^/]+)$/);
+      if (knowledgeRecord && method === 'DELETE') {
+        if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
+        await knowledge.deleteRecord(identity.creatorId, decodeURIComponent(knowledgeRecord[1]!));
+        send(res, 200, { ok: true });
         return true;
       }
       send(res, 404, { error: 'Creator intelligence route not found' });
