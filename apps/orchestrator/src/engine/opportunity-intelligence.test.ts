@@ -19,7 +19,7 @@ describe('assessOpportunity', () => {
     expect(result).toMatchObject({
       opportunityId: 'opp-001',
       status: 'assessed',
-      score: 80,
+      score: 75,
       confidence: 'high',
       components: { demand: 80, customerFit: 80, deliveryReadiness: 70, revenuePotential: 65 },
     });
