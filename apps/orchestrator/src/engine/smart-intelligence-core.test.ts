@@ -105,4 +105,35 @@ describe('Smart Intelligence Core v2', () => {
     expect(result.simulatedSteps).toBe(0);
     expect(events.some((event) => String(event.data.text ?? '').includes('Perlu klarifikasi'))).toBe(true);
   });
+  it('never passes a simulated work package without evidence', () => {
+    const frame = new IntentIntelligence().analyze('Audit database', { requestId: 'req-eval' });
+    const workPackage = new AdaptivePlanner().create(frame).tasks[0];
+    const evaluation = new EvaluationEngine().evaluate(workPackage, {
+      taskId: workPackage.id,
+      state: 'SIMULATED',
+      executor: 'RULE_ENGINE',
+      evidenceRefs: [],
+      limitations: ['No model or tool execution'],
+    });
+    expect(evaluation.outcome).toBe('INCONCLUSIVE');
+    expect(evaluation.criteria.every((item) => item.passed === null)).toBe(true);
+    expect(evaluation.recommendedNextStep).toBe('ESCALATE');
+  });
+
+  it('requires verified evidence before marking acceptance criteria as passed', () => {
+    const frame = new IntentIntelligence().analyze('Audit database', { requestId: 'req-eval-verified' });
+    const workPackage = new AdaptivePlanner().create(frame).tasks[0];
+    const criterion = workPackage.acceptanceCriteria[0];
+    const evaluation = new EvaluationEngine().evaluate(workPackage, {
+      taskId: workPackage.id,
+      state: 'VERIFIED',
+      executor: 'TOOL',
+      evidenceRefs: ['artifact:review-1'],
+      limitations: [],
+    }, [{ criterion, passed: true, evidenceRefs: ['artifact:review-1'] }]);
+    expect(evaluation.outcome).toBe('PARTIAL');
+    expect(evaluation.criteria[0].passed).toBe(true);
+    expect(evaluation.criteria[1].passed).toBe(null);
+  });
+
 });
