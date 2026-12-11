@@ -5,13 +5,13 @@ import { REDIS_CHANNELS, REDIS_STREAMS } from '@aicomp/shared';
 import type { EventBus } from './event-bus.js';
 import type { SessionGateway } from './session-gateway.js';
 import type { PrismaClient } from '@prisma/client';
-import { timingSafeEqual } from 'node:crypto';
+import type { CreatorAuthService } from '../security/creator-auth-service.js';
 import { AGENT_ROLE_MAP } from '@aicomp/shared';
 
 export class WebSocketServer {
   private io: SocketServer;
   private sessionGateway: SessionGateway | null = null;
-  private db: PrismaClient | null = null;
+  private db: PrismaClient | null = null;\n  private authService: CreatorAuthService | null = null;
 
   constructor(
     httpServer: HttpServer,
@@ -47,14 +47,14 @@ export class WebSocketServer {
     this.sessionGateway = sg;
   }
 
-  /** Attach DB for sending agent status snapshots on connect */
+  setAuthService(authService: CreatorAuthService): void {\n    this.authService = authService;\n    this.io.use(async (socket, next) => {\n      try {\n        const token = String(socket.handshake.auth?.token ?? '');\n        if (!token) throw new Error('Missing access token');\n        const identity = await authService.authenticate(token);\n        socket.data.creatorId = identity.creatorId;\n        next();\n      } catch {\n        next(new Error('Unauthorized'));\n      }\n    });\n  }\n\n  /** Attach DB for sending agent status snapshots on connect */
   setDb(db: PrismaClient): void {
     this.db = db;
   }
 
   private setupHandlers(): void {
     this.io.on('connection', async (socket) => {
-      console.log(`[WS] Client connected: ${socket.id}`);
+      console.log(`[WS] Client connected: ${socket.id}`);\n      const creatorId = String(socket.data.creatorId ?? '');\n      if (!creatorId || !this.authService) { socket.disconnect(true); return; }
 
       // Event history is sent only after the client joins a specific session room.
       // Never replay the global stream to every connected client.
@@ -74,7 +74,7 @@ export class WebSocketServer {
       // Send active session list on connect
       if (this.sessionGateway) {
         try {
-          const sessions = await this.sessionGateway.listSessions();
+          const sessions = await this.sessionGateway.listSessions(creatorId);
           socket.emit('session:list', sessions);
         } catch {
           // Best effort
@@ -104,7 +104,7 @@ export class WebSocketServer {
           socket.emit('chat:error', { message: 'Unknown target agent' });
           return;
         }
-        console.log(`[WS] Chat message (session: ${data.sessionId ?? 'new'}, project: ${data.projectName ?? 'default'}): ${data.content.slice(0, 80)}`);
+        try {\n          await this.authService!.assertNotEmergencyStopped(creatorId);\n          await this.authService!.requirePermission(creatorId, 'assistant', 'chat');\n          await this.authService!.requirePermission(creatorId, 'session', data.sessionId ? 'write' : 'create');\n        } catch (error) {\n          socket.emit('chat:error', { message: error instanceof Error ? error.message : 'Permission denied' });\n          return;\n        }\n        console.log(`[WS] Chat message (session: ${data.sessionId ?? 'new'}, project: ${data.projectName ?? 'default'}): ${data.content.slice(0, 80)}`);
 
         if (!this.sessionGateway) {
           socket.emit('chat:error', { message: 'Session gateway not available' });
@@ -113,7 +113,7 @@ export class WebSocketServer {
 
         try {
           if (data.sessionId) {
-            if (!(await this.sessionGateway.hasStoredSession(data.sessionId))) {
+            if (!(await this.sessionGateway.hasStoredSession(data.sessionId, creatorId))) {
               socket.emit('chat:error', { message: 'Session not found or stopped' });
               return;
             }
@@ -122,7 +122,7 @@ export class WebSocketServer {
             await this.sessionGateway.sendMessage(data.sessionId, data.content, data.targetAgent);
           } else {
             const projectName = data.projectName ?? 'default';
-            const sessionId = await this.sessionGateway.createSession(projectName, data.content, data.targetAgent);
+            const sessionId = await this.sessionGateway.createSession(projectName, data.content, data.targetAgent, creatorId);
             await socket.join(`session:${sessionId}`);
             socket.emit('session:created', { sessionId, projectName });
             socket.to(`session:${sessionId}`).emit('chat:user-message', { ...data, sessionId });
@@ -147,7 +147,7 @@ export class WebSocketServer {
           return;
         }
         try {
-          const sessionId = await this.sessionGateway.createSession(data.projectName, data.message ?? 'Hello');
+          await this.authService!.assertNotEmergencyStopped(creatorId);\n          await this.authService!.requirePermission(creatorId, 'session', 'create');\n          const sessionId = await this.sessionGateway.createSession(data.projectName, data.message ?? 'Hello', undefined, creatorId);
           await socket.join(`session:${sessionId}`);
           socket.emit('session:created', { sessionId, projectName: data.projectName });
           const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 500);
@@ -169,7 +169,7 @@ export class WebSocketServer {
           return;
         }
         try {
-          if (await this.sessionGateway.hasStoredSession(data.sessionId)) {
+          if (await this.sessionGateway.hasStoredSession(data.sessionId, creatorId)) {
             for (const room of socket.rooms) {
               if (room.startsWith('session:')) await socket.leave(room);
             }
@@ -197,7 +197,7 @@ export class WebSocketServer {
           return;
         }
         try {
-          await this.sessionGateway.stopSession(data.sessionId);
+          await this.authService!.requirePermission(creatorId, 'session', 'stop');\n          if (!(await this.sessionGateway.hasStoredSession(data.sessionId, creatorId))) throw new Error('Session not found');\n          await this.sessionGateway.stopSession(data.sessionId);
           socket.emit('session:stopped', { sessionId: data.sessionId });
         } catch (err) {
           console.error('[WS] Error stopping session:', err);
@@ -210,7 +210,7 @@ export class WebSocketServer {
           socket.emit('session:list', []);
           return;
         }
-        const sessions = await this.sessionGateway.listSessions();
+        const sessions = await this.sessionGateway.listSessions(creatorId);
         socket.emit('session:list', sessions);
       });
 
