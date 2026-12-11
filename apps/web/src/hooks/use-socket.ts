@@ -22,6 +22,7 @@ export function useSocket() {
     initAgents,
     updateAgentStatus,
     createSessionState,
+    setSessionMessages,
     handleSessionEvent,
     addBabyAgent,
     removeBabyAgent,
@@ -156,6 +157,31 @@ export function useSocket() {
           handleSessionEvent({ type: 'stopped', sessionId: s.sessionId });
         }
       }
+    });
+
+    socket.on('session:history', (data: {
+      sessionId: string;
+      messages: Array<{
+        id: string;
+        senderType: 'USER' | 'AGENT' | 'SYSTEM';
+        content: string;
+        createdAt: string | Date;
+        metadata?: Record<string, unknown> | null;
+      }>;
+    }) => {
+      const messages = data.messages.map((message) => {
+        const agentId = typeof message.metadata?.agentId === 'string' ? message.metadata.agentId : undefined;
+        const roleMeta = agentId ? AGENT_ROLE_MAP.get(agentId) : undefined;
+        return {
+          id: message.id,
+          sender: message.senderType === 'USER' ? 'user' as const : message.senderType === 'SYSTEM' ? 'system' as const : 'agent' as const,
+          agentId,
+          agentName: roleMeta?.name ?? agentId,
+          content: message.content,
+          timestamp: new Date(message.createdAt).getTime(),
+        };
+      });
+      setSessionMessages(data.sessionId, messages);
     });
 
     socket.on('session:created', (data: { sessionId: string; projectName: string }) => {
