@@ -143,6 +143,41 @@ describe('KnowledgeService Creator boundaries', () => {
     expect(db.securityAuditLog.create).not.toHaveBeenCalled();
   });
 
+  it('audits an empty search without creating evidence references', async () => {
+    const db = database();
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.search('creator-a', 'no matching evidence');
+    expect(result).toEqual({ query: 'no matching evidence', results: [] });
+    expect(db.evidenceReference.create).not.toHaveBeenCalled();
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        creatorId: 'creator-a',
+        action: 'knowledge.search',
+        outcome: 'success',
+        metadata: expect.objectContaining({ resultCount: 0 }),
+      }),
+    });
+  });
+
+  it('audits Creator-scoped knowledge listing', async () => {
+    const db = database();
+    db.knowledgeRecord.findMany.mockResolvedValue([{ id: 'record-a' }]);
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.listRecords('creator-a', 5);
+    expect(result).toEqual([{ id: 'record-a' }]);
+    expect(db.knowledgeRecord.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { creatorId: 'creator-a', source: { creatorId: 'creator-a', policyState: 'APPROVED' } },
+      take: 5,
+    }));
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        creatorId: 'creator-a',
+        action: 'knowledge.records.list',
+        outcome: 'success',
+      }),
+    });
+  });
+
   it('rejects invalid search bounds and empty search text', async () => {
     const db = database();
     const service = new KnowledgeService(db as unknown as PrismaClient);
