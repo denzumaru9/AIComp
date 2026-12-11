@@ -81,10 +81,7 @@ export class WebSocketServer {
       // Send current agent statuses from DB so the UI is immediately up-to-date
       if (this.db) {
         try {
-          const agents = await this.db.agent.findMany({
-            select: { configId: true, status: true },
-          });
-          socket.emit('agent:status-snapshot', agents);
+          // Agent status is currently global; do not expose cross-creator activity snapshots.
         } catch {
           // Best effort
         }
@@ -262,10 +259,8 @@ export class WebSocketServer {
     this.eventBus.subscribe(REDIS_CHANNELS.EVENTS, (event: AgentEvent) => {
       if (event.sessionKey) {
         this.io.to(`session:${event.sessionKey}`).emit('agent:event', event);
-      } else {
-        // Session-less system events remain visible globally; session work must carry sessionKey.
-        this.io.emit('agent:event', event);
       }
+      // Session-less events are deliberately not broadcast across creator accounts.
     }).catch((error) => {
       console.error('[WS] Failed to subscribe to Redis events:', error);
     });
