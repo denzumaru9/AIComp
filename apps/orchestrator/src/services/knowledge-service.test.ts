@@ -135,9 +135,7 @@ describe('KnowledgeService Creator boundaries', () => {
     const db = database();
     const expectedHash = requestHash('Concurrent request', 'same concurrent content');
     db.$transaction.mockRejectedValueOnce(Object.assign(new Error('Unique constraint'), { code: 'P2002' }));
-    db.knowledgeIngestionJob.findUnique
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
+    db.knowledgeIngestionJob.findUnique.mockResolvedValueOnce({
         requestHash: expectedHash,
         source: { id: 'source-a', records: [{ id: 'record-a', title: 'Concurrent request' }] },
       });
