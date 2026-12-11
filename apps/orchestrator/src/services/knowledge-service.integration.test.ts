@@ -94,6 +94,24 @@ describe.skipIf(!databaseUrlAvailable)('KnowledgeService PostgreSQL integration'
     })).toBe(1);
   });
 
+  it('serializes concurrent identical ingestion requests under one idempotency key', async () => {
+    const key = `integration-concurrent-${randomUUID()}`;
+    const input = {
+      title: 'Concurrent knowledge request',
+      content: 'Concurrent submissions must create only one durable knowledge record.',
+    };
+    const results = await Promise.all([
+      service.createTextRecord(creatorA, input, key),
+      service.createTextRecord(creatorA, input, key),
+    ]);
+
+    expect(results.map((result) => result.record.id).every((id) => id === results[0]!.record.id)).toBe(true);
+    expect(results.filter((result) => result.replayed)).toHaveLength(1);
+    expect(await db.knowledgeSource.count({ where: { creatorId: creatorA, displayName: input.title } })).toBe(1);
+    expect(await db.knowledgeRecord.count({ where: { creatorId: creatorA, title: input.title } })).toBe(1);
+    expect(await db.knowledgeIngestionJob.count({ where: { creatorId: creatorA, idempotencyKey: key } })).toBe(1);
+  });
+
   it('deduplicates identical content and supersedes older versions for a stable source', async () => {
     const sourceKey = `project-notes-${randomUUID()}`;
     const first = await service.createTextRecord(creatorA, {
