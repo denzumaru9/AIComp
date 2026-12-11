@@ -134,13 +134,15 @@ export class ProviderCapabilityRegistry {
     if (value.documentationUrl !== undefined) {
       let parsed: URL;
       try { parsed = new URL(value.documentationUrl); } catch { throw new Error('Invalid provider documentation URL'); }
-      if (parsed.protocol !== 'https:') throw new Error('Provider documentation URL must use HTTPS');
+      if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
+        throw new Error('Provider documentation URL must use HTTPS without embedded credentials');
+      }
     }
   }
 
   private assertCapability(value: CapabilityDefinition, providerId: string): void {
     if (!value || !CapabilityIdSchema.safeParse(value.id).success ||
-      value.providerId !== providerId ||
+      value.providerId !== providerId || !value.id.startsWith(`${providerId}.`) ||
       typeof value.description !== 'string' || value.description.trim().length < 3 ||
       !CapabilityAccessSchema.safeParse(value.access).success ||
       !CapabilityRiskSchema.safeParse(value.risk).success ||
