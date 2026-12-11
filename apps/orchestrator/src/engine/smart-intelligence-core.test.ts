@@ -138,4 +138,18 @@ describe('Smart Intelligence Core v2', () => {
     expect(evaluation.criteria[1].passed).toBe(null);
   });
 
+  it('integrates a bounded multidisciplinary assessment without claiming execution', () => {
+    const result = new SmartIntelligenceCore().analyze({
+      input: 'Bangun aplikasi bisnis dengan autentikasi, deployment, dan pengujian.',
+      sessionId: 'phase-5-assessment',
+    });
+    expect(result.multidisciplinaryAssessment.mode).toBe('DETERMINISTIC_HEURISTIC');
+    expect(result.multidisciplinaryAssessment.selectedSpecialists.length).toBeLessThanOrEqual(4);
+    expect(result.multidisciplinaryAssessment.perspectives.some((item) => item.perspective === 'SECURITY' && item.relevant)).toBe(true);
+    expect(result.multidisciplinaryAssessment.evidenceRefs).toEqual(['request-text']);
+    expect(result.multidisciplinaryAssessment.limitations).toContain(
+      'Spesialis yang terpilih belum menjalankan tugas atau memverifikasi hasil.',
+    );
+  });
+
 });
