@@ -40,7 +40,6 @@ const envSchema = z.object({
   AICOMP_TOKEN_BUDGET_DAILY: z.coerce.number().default(1_000_000),
   AICOMP_ORCHESTRATOR_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   AICOMP_HOOK_SECRET: z.string().min(32).optional(),
-  AICOMP_ACCESS_TOKEN: z.string().min(16).optional(),
   AICOMP_AUTH_SECRET: z.string().min(32),
   AICOMP_WEB_ORIGIN: z.string().url().optional(),
 });
