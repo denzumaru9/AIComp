@@ -156,3 +156,10 @@ A pure connection lifecycle module validates a strict non-secret metadata allowl
 This document is an architecture baseline, not a working integration platform. Phase 7 must not be marked implementation-complete until its acceptance criteria are implemented and verified. CI success is not security approval.
 
 Phase 3–4 remain unmerged pending independent human security review. Phase 7 must remain stacked on Phase 6 and must not merge around upstream review gates. No production deployment or real external connector activation is authorized by this phase.
+
+
+## 7.1 One-time Creator-bound approval records
+
+The current follow-on slice adds `ProviderInvocationApproval`, linked to both the owning Creator and the exact ProviderConnection through a composite ownership relation. Each record binds one capability ID and a server-computed canonical request hash, stores only a SHA-256 hash of a random one-time bearer token, and has a short expiry (30 seconds to 10 minutes) plus a nullable consumption timestamp. Approval creation and successful consumption write audit metadata transactionally; the raw token is returned once and is never persisted or logged. Consumption is an atomic conditional update requiring the exact Creator, connection, capability, request hash, unconsumed state, unexpired timestamp, and a currently connected provider connection. Reuse, expiry, cross-Creator substitution, capability substitution, and request substitution fail closed.
+
+This remains a storage/service primitive, not an invocation endpoint. A future authenticated confirmation route must derive the canonical request hash server-side from the validated provider, capability, connection, and exact normalized input; it must not accept an arbitrary caller-selected hash as proof of approval. The route must obtain a fresh explicit human confirmation before creating the record, then consume it immediately before any future adapter execution. No provider execution, OAuth, credential resolution, or external network call is wired by this change.
