@@ -16,6 +16,13 @@ function createDatabase() {
     agent: {
       update: vi.fn().mockResolvedValue({}),
     },
+    conversation: {
+      upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+      findUnique: vi.fn().mockResolvedValue({ id: 'conversation-1', messages: [] }),
+    },
+    message: {
+      create: vi.fn().mockResolvedValue({}),
+    },
   };
 }
 
@@ -45,6 +52,19 @@ describe('SessionGateway', () => {
       where: { sessionId },
       create: expect.objectContaining({ sessionId, projectName: 'phase-zero-test', status: 'ACTIVE' }),
     }));
+    expect(db.conversation.upsert).toHaveBeenCalledWith({
+      where: { sessionId },
+      update: { title: 'phase-zero-test' },
+      create: { sessionId, title: 'phase-zero-test', participants: [] },
+    });
+    expect(db.message.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        conversationId: 'conversation-1',
+        senderType: 'USER',
+        content: 'Buat rencana pengujian',
+        messageType: 'CHAT',
+      }),
+    });
 
     await gateway.sendMessage(sessionId, 'Lanjutkan pengujian', 'qa-tester');
     expect(db.session.update).toHaveBeenCalledWith({
