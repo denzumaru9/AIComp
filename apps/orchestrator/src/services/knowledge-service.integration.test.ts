@@ -94,6 +94,54 @@ describe.skipIf(!databaseUrlAvailable)('KnowledgeService PostgreSQL integration'
     })).toBe(1);
   });
 
+  it('deduplicates identical content and supersedes older versions for a stable source', async () => {
+    const sourceKey = `project-notes-${randomUUID()}`;
+    const first = await service.createTextRecord(creatorA, {
+      title: 'Project notes v1',
+      content: 'A stable source contains the first approved research snapshot.',
+      sourceKey,
+    }, `integration-source-v1-${randomUUID()}`);
+
+    const duplicate = await service.createTextRecord(creatorA, {
+      title: 'Project notes duplicate',
+      content: 'A stable source contains the first approved research snapshot.',
+      sourceKey,
+    }, `integration-source-duplicate-${randomUUID()}`);
+    expect(duplicate.deduplicated).toBe(true);
+    expect(duplicate.record.id).toBe(first.record.id);
+    expect(await db.knowledgeRecord.count({ where: { sourceId: first.source.id, creatorId: creatorA } })).toBe(1);
+
+    const second = await service.createTextRecord(creatorA, {
+      title: 'Project notes v2',
+      content: 'A stable source contains a newer approved research snapshot.',
+      sourceKey,
+    }, `integration-source-v2-${randomUUID()}`);
+    expect(second.record.version).toBe(2);
+    expect(second.record.freshnessState).toBe('CURRENT');
+    expect(await db.knowledgeRecord.findUnique({ where: { id: first.record.id } }))
+      .toMatchObject({ freshnessState: 'SUPERSEDED', version: 1 });
+    expect(await db.knowledgeRecord.count({ where: { sourceId: first.source.id, creatorId: creatorA } })).toBe(2);
+  });
+
+  it('blocks ingestion when a stable source has been paused', async () => {
+    const sourceKey = `paused-source-${randomUUID()}`;
+    const first = await service.createTextRecord(creatorA, {
+      title: 'Policy test',
+      content: 'This source will be paused before another version is submitted.',
+      sourceKey,
+    }, `integration-policy-first-${randomUUID()}`);
+    await db.knowledgeSource.updateMany({
+      where: { id: first.source.id, creatorId: creatorA },
+      data: { policyState: 'PAUSED' },
+    });
+
+    await expect(service.createTextRecord(creatorA, {
+      title: 'Policy test update',
+      content: 'This update must not enter a paused source.',
+      sourceKey,
+    }, `integration-policy-second-${randomUUID()}`)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
   it('does not allow one Creator to delete another Creator record', async () => {
     const created = await service.createTextRecord(creatorB, {
       title: 'Private Creator B record',
