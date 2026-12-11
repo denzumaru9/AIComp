@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { AuthError, CreatorAuthService } from './creator-auth-service.js';
+
+function makeDb() {
+  const creator = {
+    id: 'creator-1',
+    email: 'creator@example.com',
+    displayName: 'Creator',
+    passwordHash: '',
+    disabledAt: null,
+    createdAt: new Date(),
+  };
+  const tx = {
+    creator: { create: vi.fn(async ({ data }: any) => ({ ...creator, ...data })) },
+    creatorPermission: { createMany: vi.fn().mockResolvedValue({ count: 6 }) },
+    creatorSafetyState: { create: vi.fn().mockResolvedValue({}) },
+    securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
+  };
+  const db = {
+    $transaction: vi.fn(async (callback: (value: typeof tx) => Promise<unknown>) => callback(tx)),
+    creator: { findUnique: vi.fn(async () => null) },
+    creatorAuthSession: {
+      create: vi.fn().mockResolvedValue({ id: 'auth-session-1' }),
+      findFirst: vi.fn().mockResolvedValue({ id: 'auth-session-1', creatorId: 'creator-1' }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    creatorPermission: { findUnique: vi.fn().mockResolvedValue({ granted: true }) },
+    creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
+    securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
+  };
+  return { db, tx, creator };
+}
+
+describe('CreatorAuthService', () => {
+  it('registers a creator with safe defaults and issues a verifiable session', async () => {
+    const { db, tx } = makeDb();
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    const result = await service.register({
+      email: 'CREATOR@example.com',
+      displayName: 'Creator',
+      password: 'a-long-unique-creator-password',
+    });
+    expect(result.creator.email).toBe('creator@example.com');
+    expect(result.accessToken).toBeTruthy();
+    expect(tx.creator.create).toHaveBeenCalled();
+    expect(tx.creatorPermission.createMany).toHaveBeenCalled();
+    expect(await service.authenticate(result.accessToken)).toEqual({
+      creatorId: 'creator-1',
+      sessionId: 'auth-session-1',
+    });
+    expect(db.creatorAuthSession.create).toHaveBeenCalled();
+  });
+
+  it('rejects short passwords and missing permissions by default', async () => {
+    const { db } = makeDb();
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    await expect(service.register({ email: 'x@example.com', displayName: 'X', password: 'short' }))
+      .rejects.toBeInstanceOf(AuthError);
+    db.creatorPermission.findUnique.mockResolvedValueOnce(null);
+    await expect(service.requirePermission('creator-1', 'billing', 'write'))
+      .rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('blocks creator commands while emergency stop is active', async () => {
+    const { db } = makeDb();
+    db.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    await expect(service.assertNotEmergencyStopped('creator-1'))
+      .rejects.toMatchObject({ statusCode: 423 });
+  });
+});
