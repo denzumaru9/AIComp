@@ -73,7 +73,8 @@ export class SmartMockEngine {
         `Keputusan: ${intelligence.decision.disposition}\n` +
         `Ringkasan: ${intelligence.decision.summary}\n` +
         `Tujuan terdeteksi: ${intelligence.intent.goals.length}\n` +
-        `Konteks sesi: ${intelligence.contextSummary.recentTurnCount} instruksi sebelumnya.\n\n` +
+        `Konteks sesi: ${intelligence.contextSummary.recentTurnCount} instruksi sebelumnya.\n` +
+      `Spesialis terpilih: ${intelligence.selectedAgents.join(', ') || 'belum ada'}.\n\n` +
         `Alasan: ${intelligence.decision.rationale.join(' ')}\n\n` +
         `Mode ini memakai aturan deterministik; tidak ada model AI eksternal atau tool yang dijalankan.`,
     });
