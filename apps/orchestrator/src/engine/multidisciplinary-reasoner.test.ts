@@ -36,6 +36,26 @@ describe('MultidisciplinaryReasoner', () => {
     expect(result.unknowns).toContain('Permintaan kosong; tujuan dan konteks belum diketahui.');
   });
 
+  it('reports blind spots when a relevant perspective has no selected specialist within the bound', () => {
+    const result = reasoner.analyze('Bangun aplikasi bisnis dengan keamanan, deployment, dan pengujian kualitas.', { maxSpecialists: 1 });
+    expect(result.selectedSpecialists).toHaveLength(1);
+    expect(result.blindSpots.length).toBeGreaterThan(0);
+    expect(result.blindSpots.every((perspective) => {
+      const item = result.perspectives.find((entry) => entry.perspective === perspective);
+      return item?.relevant === true && item.specialistIds.length === 0;
+    })).toBe(true);
+  });
+
+  it('rejects malformed assessments with duplicate, unknown, or inconsistent specialist assignments', () => {
+    const result = reasoner.analyze('Audit keamanan aplikasi');
+    const malformed = {
+      ...result,
+      selectedSpecialists: [...result.selectedSpecialists, 'unknown-specialist'],
+      blindSpots: [],
+    };
+    expect(isKnownSpecialistAssessment(malformed, knowledge.list())).toBe(false);
+  });
+
   it('does not claim that selected specialists performed work or verified results', () => {
     const result = reasoner.analyze('Buat website dan lakukan audit keamanan');
     expect(result.limitations).toContain('Spesialis yang terpilih belum menjalankan tugas atau memverifikasi hasil.');
