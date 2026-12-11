@@ -373,8 +373,17 @@ export class KnowledgeService {
     const references = await this.db.$transaction(async (tx) => {
       const created = [];
       for (const row of rows) {
-        const reference = await tx.evidenceReference.create({
-          data: {
+        const reference = await tx.evidenceReference.upsert({
+          where: {
+            creatorId_recordId_contentHash_locator: {
+              creatorId,
+              recordId: row.recordId,
+              contentHash: row.contentHash,
+              locator: row.locator,
+            },
+          },
+          update: {},
+          create: {
             creator: { connect: { id: creatorId } },
             record: { connect: { id_creatorId: { id: row.recordId, creatorId } } },
             contentHash: row.contentHash,
