@@ -48,9 +48,12 @@ export class ProviderInvocationApprovalService {
     const approval = await this.db.$transaction(async (tx) => {
       const connection = await tx.providerConnection.findFirst({
         where: { id: connectionId, creatorId, status: 'CONNECTED' },
-        select: { id: true },
+        select: { id: true, providerId: true },
       });
       if (!connection) throw new AuthError('Active provider connection not found', 404);
+      if (!capabilityId.startsWith(`${connection.providerId}.`)) {
+        throw new AuthError('Capability does not belong to the connected provider', 400);
+      }
 
       const created = await tx.providerInvocationApproval.create({
         data: { creatorId, connectionId, capabilityId, requestHash, tokenHash, expiresAt },
@@ -88,9 +91,12 @@ export class ProviderInvocationApprovalService {
     return this.db.$transaction(async (tx) => {
       const connection = await tx.providerConnection.findFirst({
         where: { id: connectionId, creatorId, status: 'CONNECTED' },
-        select: { id: true },
+        select: { id: true, providerId: true },
       });
       if (!connection) throw new AuthError('Active provider connection not found', 404);
+      if (!capabilityId.startsWith(`${connection.providerId}.`)) {
+        throw new AuthError('Capability does not belong to the connected provider', 400);
+      }
 
       const consumed = await tx.providerInvocationApproval.updateMany({
         where: {
