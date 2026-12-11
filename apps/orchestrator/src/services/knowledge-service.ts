@@ -109,8 +109,7 @@ export class KnowledgeService {
       });
       const record = await tx.knowledgeRecord.create({
         data: {
-          creatorId,
-          sourceId: source.id,
+          source: { connect: { id_creatorId: { id: source.id, creatorId } } },
           title,
           contentType: 'text/plain',
           language,
@@ -120,7 +119,6 @@ export class KnowledgeService {
           indexedAt: new Date(),
           chunks: {
             create: pieces.map((piece, chunkIndex) => ({
-              creatorId,
               chunkIndex,
               locator: `text:${chunkIndex}`,
               content: piece,
@@ -132,8 +130,7 @@ export class KnowledgeService {
       });
       await tx.knowledgeIngestionJob.create({
         data: {
-          creatorId,
-          sourceId: source.id,
+          source: { connect: { id_creatorId: { id: source.id, creatorId } } },
           idempotencyKey: key,
           status: 'INDEXED',
           attempts: 1,
@@ -213,8 +210,7 @@ export class KnowledgeService {
       for (const row of rows) {
         const reference = await tx.evidenceReference.create({
           data: {
-            creatorId,
-            recordId: row.recordId,
+            record: { connect: { id_creatorId: { id: row.recordId, creatorId } } },
             contentHash: row.contentHash,
             locator: row.locator,
             excerpt: row.content.slice(0, 500),
