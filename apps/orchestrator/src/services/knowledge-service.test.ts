@@ -1,0 +1,148 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { AuthError } from '../security/creator-auth-service.js';
+import { KnowledgeService } from './knowledge-service.js';
+
+function database() {
+  let evidenceSequence = 0;
+  const db: any = {
+    knowledgeSource: {
+      create: vi.fn().mockResolvedValue({ id: 'source-a', creatorId: 'creator-a' }),
+    },
+    knowledgeRecord: {
+      create: vi.fn().mockImplementation(async ({ data }: any) => ({
+        id: 'record-a', creatorId: data.creatorId, sourceId: data.sourceId,
+        title: data.title, chunks: data.chunks.create,
+      })),
+      findMany: vi.fn().mockResolvedValue([]),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    knowledgeIngestionJob: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockResolvedValue({ id: 'job-a' }),
+    },
+    evidenceReference: {
+      create: vi.fn().mockImplementation(async ({ data }: any) => ({ id: `evidence-${++evidenceSequence}`, ...data })),
+    },
+    securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
+    $queryRaw: vi.fn().mockResolvedValue([]),
+  };
+  db.$transaction = vi.fn(async (operation: (tx: any) => Promise<unknown>) => operation(db));
+  return db;
+}
+
+describe('KnowledgeService Creator boundaries', () => {
+  it('stores text as bounded chunks under the authenticated Creator and audits the mutation', async () => {
+    const db = database();
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.createTextRecord('creator-a', {
+      title: 'Project notes',
+      content: 'A useful note about product research.',
+      language: 'en',
+    }, 'request-001');
+
+    expect(result.replayed).toBe(false);
+    expect(db.knowledgeSource.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        creatorId: 'creator-a',
+        kind: 'USER_TEXT',
+        trustClass: 'USER_SUPPLIED',
+        policyState: 'APPROVED',
+      }),
+    });
+    expect(db.knowledgeRecord.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        creatorId: 'creator-a',
+        chunks: { create: [expect.objectContaining({ creatorId: 'creator-a', chunkIndex: 0 })] },
+      }),
+      include: { chunks: { orderBy: { chunkIndex: 'asc' } } },
+    });
+    expect(db.knowledgeIngestionJob.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ creatorId: 'creator-a', idempotencyKey: 'request-001', status: 'INDEXED' }),
+    });
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ creatorId: 'creator-a', action: 'knowledge.record.create', outcome: 'success' }),
+    });
+  });
+
+  it('rejects unknown fields and oversized text before writing', async () => {
+    const db = database();
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    await expect(service.createTextRecord('creator-a', {
+      title: 'Notes', content: 'Text', creatorId: 'creator-b',
+    }, 'request-002')).rejects.toBeInstanceOf(AuthError);
+    await expect(service.createTextRecord('creator-a', {
+      title: 'Notes', content: 'x'.repeat(60_001),
+    }, 'request-003')).rejects.toBeInstanceOf(AuthError);
+    expect(db.knowledgeSource.create).not.toHaveBeenCalled();
+  });
+
+  it('replays the same idempotent request without creating duplicate sources', async () => {
+    const db = database();
+    db.knowledgeIngestionJob.findUnique.mockResolvedValue({
+      source: { id: 'source-a', records: [{ id: 'record-a', title: 'Existing' }] },
+    });
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.createTextRecord('creator-a', {
+      title: 'Existing', content: 'same content',
+    }, 'request-repeat');
+    expect(result.replayed).toBe(true);
+    expect(db.knowledgeSource.create).not.toHaveBeenCalled();
+    expect(db.knowledgeRecord.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects reusing an idempotency key for different content', async () => {
+    const db = database();
+    db.knowledgeIngestionJob.findUnique.mockResolvedValue({
+      source: { id: 'source-a', records: [] },
+    });
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    await expect(service.createTextRecord('creator-a', {
+      title: 'Different', content: 'different content',
+    }, 'request-repeat')).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('searches only within the authenticated Creator and records evidence references', async () => {
+    const db = database();
+    db.$queryRaw.mockResolvedValue([{
+      id: 'chunk-a', recordId: 'record-a', title: 'Notes', locator: 'text:0',
+      content: 'Evidence about the requested topic.', contentHash: 'hash-a',
+      trustClass: 'USER_SUPPLIED', rank: 0.5,
+    }]);
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.search('creator-a', 'requested topic', 3);
+    expect(db.$queryRaw).toHaveBeenCalledOnce();
+    const queryTemplate = db.$queryRaw.mock.calls[0]!;
+    expect(queryTemplate).toBeDefined();
+    expect(result.results).toHaveLength(1);
+    expect(result.results[0]!.evidenceReference).toMatchObject({
+      id: 'evidence-1', recordId: 'record-a', locator: 'text:0',
+    });
+    expect(db.evidenceReference.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        creatorId: 'creator-a', recordId: 'record-a', trustClass: 'USER_SUPPLIED',
+      }),
+    });
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ creatorId: 'creator-a', action: 'knowledge.search' }),
+    });
+  });
+
+  it('does not disclose or delete records outside the authenticated Creator', async () => {
+    const db = database();
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    await expect(service.deleteRecord('creator-a', 'record-owned-by-b')).rejects.toBeInstanceOf(AuthError);
+    expect(db.knowledgeRecord.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'record-owned-by-b', creatorId: 'creator-a' },
+    });
+    expect(db.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid search bounds and empty search text', async () => {
+    const db = database();
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    await expect(service.search('creator-a', '', 5)).rejects.toBeInstanceOf(AuthError);
+    await expect(service.search('creator-a', 'topic', 11)).rejects.toBeInstanceOf(AuthError);
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+});
