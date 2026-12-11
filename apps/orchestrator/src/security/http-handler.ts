@@ -83,7 +83,10 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
     if (!url.pathname.startsWith('/auth/') && !url.pathname.startsWith('/security/')) return false;
 
     const origin = req.headers.origin;
-    const allowedOrigin = !origin || origin === process.env.AICOMP_WEB_ORIGIN || origin === 'http://localhost:3000' || origin === 'http://localhost:3001' || /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin);
+    const isProduction = process.env.NODE_ENV === 'production';
+    const isLocalDevelopmentOrigin = !isProduction && (origin === 'http://localhost:3000' || origin === 'http://localhost:3001');
+    const isCodespacesDevelopmentOrigin = !isProduction && Boolean(origin && /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin));
+    const allowedOrigin = !origin || origin === process.env.AICOMP_WEB_ORIGIN || isLocalDevelopmentOrigin || isCodespacesDevelopmentOrigin;
     if (!allowedOrigin) { send(res, 403, { error: 'Origin is not allowed' }); return true; }
     if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -166,6 +169,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
       }
 
       if (req.method === 'POST' && url.pathname === '/auth/refresh') {
+        if (process.env.NODE_ENV === 'production' && !origin) throw new AuthError('Origin header is required for browser session refresh', 403);
         const refreshToken = parseCookies(req.headers.cookie)[REFRESH_COOKIE] ?? '';
         const tokens = await auth.refresh(refreshToken);
         setRefreshCookie(res, tokens.refreshToken);
@@ -178,6 +182,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
       }
 
       if (req.method === 'POST' && url.pathname === '/auth/logout') {
+        if (process.env.NODE_ENV === 'production' && !origin) throw new AuthError('Origin header is required for browser logout', 403);
         const claims = verifyAccessToken(getBearer(req), process.env.AICOMP_AUTH_SECRET ?? '');
         const refreshToken = parseCookies(req.headers.cookie)[REFRESH_COOKIE] ?? '';
         if (claims) await auth.logout(claims);
