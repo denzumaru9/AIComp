@@ -1,6 +1,6 @@
 # Phase 4 — Creator Intelligence & Goal Engine
 
-**Status:** In progress  
+**Status:** Implementation complete; acceptance pending independent verification  
 **Branch:** `phase-4/creator-intelligence-goal-engine`  
 **Prerequisite:** Phase 3 — Creator Identity & Critical Security  
 **Roadmap position:** Official Phase 4 of AIComp (31 phases, Phase 0–30)
@@ -140,7 +140,7 @@ Phase 4 implements the Creator context and goal foundation only. Opportunity dis
 
 ## Verification snapshot (2026-12-11)
 
-Latest full CI: [#200 — success](https://github.com/denzumaru9/AIComp/actions/runs/48785129656), head commit `4953d859c0c550401578c922f347b98c684b15be`.
+Latest full CI: [#201 — success](https://github.com/denzumaru9/AIComp/actions/runs/48785417721), head commit `d2e18ad92c624e613eb868e4241d724e1bd7b590`.
 
 - Prisma client generation and schema validation: passed.
 - Workspace typecheck: passed.
@@ -154,6 +154,20 @@ Latest full CI: [#200 — success](https://github.com/denzumaru9/AIComp/actions/
 - Credential-like memory filtering checks labeled secrets and common token-shaped values. This is a defensive filter, not a substitute for never submitting secrets to Creator context.
 
 Still not verified: real-browser end-to-end flows for login/refresh cookies and CSRF, multi-client Emergency Stop behavior, and independent Phase 3 security review. These remain explicit release gates; the current CI has no browser E2E runner. Phase 4 must not be called production-ready until these are independently verified.
+
+### Acceptance handoff checklist (not a claim of completed E2E)
+
+Run against a non-production test deployment with two separate Creator accounts and isolated browser contexts:
+
+1. Sign in as Creator A; verify the access credential is not readable by page JavaScript and the refresh cookie has the expected HttpOnly, Secure (HTTPS), and SameSite attributes.
+2. Refresh the session; verify the old refresh token cannot be replayed and the new session remains authenticated.
+3. Submit a state-changing request from an untrusted Origin; verify it is rejected and no Creator data changes.
+4. Open the Creator Intelligence panel; create, edit, archive, and delete a test goal, then update profile, constraints, preferences, and memories; reload and verify persistence.
+5. Sign in as Creator B in a separate browser context; attempt to access Creator A records by guessed IDs; verify no data is disclosed or changed.
+6. Open two authenticated sessions for Creator A; trigger Emergency Stop in one and verify the other cannot continue protected session actions until the owner explicitly resumes.
+7. Inspect audit records; confirm mutation events are present and contain no passwords, tokens, recovery codes, or full sensitive payloads.
+
+Record browser, commit SHA, test account identifiers (non-secret aliases only), results, and evidence for each step. Do not use production accounts or real secrets. These steps require a real browser and controlled test environment; a written checklist is not equivalent to passing E2E tests.
 
 ## 10. Relationship to the earlier mistaken PR
 
