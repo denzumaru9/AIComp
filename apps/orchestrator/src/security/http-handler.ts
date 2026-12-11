@@ -1,0 +1,175 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { PrismaClient } from '@prisma/client';
+import { AuthError, CreatorAuthService } from './creator-auth-service.js';
+import type { AccessTokenClaims } from './crypto.js';
+import { verifyAccessToken } from './crypto.js';
+
+const MAX_BODY_BYTES = 16 * 1024;
+const REFRESH_COOKIE = 'aicomp_refresh';
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT = 10;
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const part of (header ?? '').split(';')) {
+    const index = part.indexOf('=');
+    if (index < 1) continue;
+    const key = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    try { result[key] = decodeURIComponent(value); } catch { /* Ignore malformed cookie. */ }
+  }
+  return result;
+}
+
+function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.length;
+    if (size > MAX_BODY_BYTES) throw new AuthError('Request body is too large', 413);
+    chunks.push(buffer);
+  }
+  if (!chunks.length) return {};
+  try {
+    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid body');
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new AuthError('Request body must be valid JSON', 400);
+  }
+}
+
+function setRefreshCookie(res: ServerResponse, token: string | null) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  const cookie = token
+    ? `${REFRESH_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=2592000${secure}`
+    : `${REFRESH_COOKIE}=; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=0${secure}`;
+  res.setHeader('Set-Cookie', cookie);
+}
+
+function getBearer(req: IncomingMessage): string {
+  const header = req.headers.authorization ?? '';
+  return header.startsWith('Bearer ') ? header.slice(7) : '';
+}
+
+function createRateLimiter() {
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  return (key: string): boolean => {
+    const now = Date.now();
+    const current = buckets.get(key);
+    if (!current || current.resetAt <= now) {
+      buckets.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
+      if (buckets.size > 5000) {
+        for (const [bucketKey, value] of buckets) if (value.resetAt <= now) buckets.delete(bucketKey);
+      }
+      return true;
+    }
+    current.count += 1;
+    return current.count <= RATE_LIMIT;
+  };
+}
+
+export function createCreatorAuthHandler(db: PrismaClient, auth: CreatorAuthService) {
+  const allowAttempt = createRateLimiter();
+  return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    if (!url.pathname.startsWith('/auth/') && !url.pathname.startsWith('/security/')) return false;
+
+    const origin = req.headers.origin;
+    if (origin && (origin === 'http://localhost:3000' || origin === 'http://localhost:3001' || /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    }
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return true;
+    }
+
+    try {
+      if (req.method === 'POST' && (url.pathname === '/auth/register' || url.pathname === '/auth/login')) {
+        const body = await readBody(req);
+        const email = typeof body.email === 'string' ? body.email : '';
+        const ip = req.socket.remoteAddress ?? 'unknown';
+        if (!allowAttempt(`${ip}:${email.toLowerCase()}`)) throw new AuthError('Too many attempts. Try again later.', 429);
+        const tokens = url.pathname === '/auth/register'
+          ? await auth.register({
+              email,
+              displayName: typeof body.displayName === 'string' ? body.displayName : '',
+              password: typeof body.password === 'string' ? body.password : '',
+            })
+          : await auth.login(email, typeof body.password === 'string' ? body.password : '');
+        setRefreshCookie(res, tokens.refreshToken);
+        send(res, 200, {
+          accessToken: tokens.accessToken,
+          accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+          creator: tokens.creator,
+        });
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/auth/refresh') {
+        const refreshToken = parseCookies(req.headers.cookie)[REFRESH_COOKIE] ?? '';
+        const tokens = await auth.refresh(refreshToken);
+        setRefreshCookie(res, tokens.refreshToken);
+        send(res, 200, {
+          accessToken: tokens.accessToken,
+          accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+          creator: tokens.creator,
+        });
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/auth/logout') {
+        const claims = verifyAccessToken(getBearer(req), process.env.AICOMP_AUTH_SECRET ?? '');
+        if (claims) await auth.logout(claims);
+        setRefreshCookie(res, null);
+        send(res, 200, { ok: true });
+        return true;
+      }
+
+      const token = getBearer(req);
+      const identity = await auth.authenticate(token);
+
+      if (req.method === 'GET' && url.pathname === '/auth/me') {
+        send(res, 200, await auth.getAccountState(identity.creatorId));
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/security/emergency-stop') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        const body = await readBody(req);
+        await auth.emergencyStop(identity.creatorId, typeof body.reason === 'string' ? body.reason : undefined);
+        send(res, 200, { ok: true, emergencyStopped: true });
+        return true;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/security/resume') {
+        await auth.requirePermission(identity.creatorId, 'security', 'manage');
+        const body = await readBody(req);
+        if (typeof body.password !== 'string') throw new AuthError('Password is required to resume JARVIS', 400);
+        await auth.resumeAfterEmergencyStop(identity.creatorId, body.password);
+        send(res, 200, { ok: true, emergencyStopped: false });
+        return true;
+      }
+
+      send(res, 404, { error: 'Route not found' });
+      return true;
+    } catch (error) {
+      const status = error instanceof AuthError ? error.statusCode : 500;
+      const message = error instanceof AuthError ? error.message : 'Authentication service unavailable';
+      if (status >= 500) console.error('[Security] Auth request failed:', error);
+      send(res, status, { error: message });
+      return true;
+    }
+  };
+}
