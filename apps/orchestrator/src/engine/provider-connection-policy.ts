@@ -19,6 +19,7 @@ export type ProviderInvocationDecision =
       | 'invalid_creator_context'
       | 'provider_not_enabled'
       | 'capability_not_enabled'
+      | 'unsafe_capability_definition'
       | 'connection_not_active'
       | 'creator_permission_denied'
       | 'creator_permission_unknown'
@@ -53,6 +54,9 @@ export function evaluateProviderInvocation(
   }
   if (!capability.enabled) {
     return { allowed: false, reason: 'capability_not_enabled' };
+  }
+  if (capability.risk === 'critical' || (capability.access === 'write' && !capability.requiresHumanConfirmation)) {
+    return { allowed: false, reason: 'unsafe_capability_definition' };
   }
   if (context.connectionStatus !== 'connected') {
     return { allowed: false, reason: 'connection_not_active' };
