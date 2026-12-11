@@ -230,8 +230,11 @@ export class KnowledgeService {
           include: { source: { include: { records: { where: { contentHash }, take: 1 } } } },
         });
         const racedRecord = racedRequest?.source.records[0];
-        if (racedRequest?.requestHash === requestHash && racedRecord) {
-          return { source: racedRequest.source, record: racedRecord, replayed: true };
+        if (racedRequest) {
+          if (racedRequest.requestHash === requestHash && racedRecord) {
+            return { source: racedRequest.source, record: racedRecord, replayed: true };
+          }
+          throw new AuthError('Idempotency-Key has already been used for another request', 409);
         }
       }
       throw error;
