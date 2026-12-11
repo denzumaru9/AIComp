@@ -20,6 +20,7 @@ function text(value: unknown, field: string, max = 2000, required = false): stri
   if (typeof value !== 'string') throw new AuthError(`${field} must be text`, 400);
   const result = value.trim();
   if (result.length > max || (required && !result)) throw new AuthError(`${field} is invalid or too long`, 400);
+  if (containsCredentialText(result)) throw new AuthError('Credential-like information cannot be stored in Creator context', 400);
   return result || null;
 }
 function json(value: unknown, field: string, maxBytes = 12000): Prisma.InputJsonValue {
