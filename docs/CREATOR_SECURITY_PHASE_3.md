@@ -17,6 +17,8 @@ Creator Security is the P0 system invariant. All creator-scoped work must authen
 - Creator security audit records that deliberately omit passwords and tokens.
 - Creator emergency-stop state; active sessions owned by the creator are stopped when the control is activated.
 - Creator-facing permission controls and active-session revocation.
+- Optional TOTP MFA with encrypted authenticator secrets, replay-resistant time-step validation, one-time MFA backup codes, and password re-verification to disable MFA.
+- Ten one-time account recovery codes at registration, hashed at rest, with authenticated rotation and password recovery that revokes every existing session.
 - Creator ownership fields and indexes for Project, Task, and ActivityLog records.
 - Socket authentication on connection and on each incoming packet.
 - Session ownership filters for list/read/write/stop operations.
@@ -34,8 +36,17 @@ Set AICOMP_AUTH_SECRET to a unique random value of at least 32 characters. Keep 
 | POST | /auth/register | Create creator account |
 | POST | /auth/login | Authenticate creator |
 | POST | /auth/refresh | Rotate refresh token and issue access token |
+| POST | /auth/mfa/verify | Complete a TOTP or one-time MFA backup challenge |
+| POST | /auth/recover | Reset password using a one-time account recovery code |
 | POST | /auth/logout | Revoke current refresh/access session |
 | GET | /auth/me | Return creator profile, granted permissions, and emergency state |
+| POST | /security/mfa/setup | Prepare TOTP setup after password re-verification |
+| POST | /security/mfa/enable | Enable TOTP and issue one-time backup codes |
+| POST | /security/mfa/disable | Disable TOTP after password and fresh-code verification |
+| POST | /security/recovery-codes/regenerate | Rotate account recovery codes after password verification |
+| GET | /security/sessions | List active creator login sessions |
+| POST | /security/sessions/revoke | Revoke a creator-owned login session |
+| POST | /security/permissions | Update an allowlisted creator permission |
 | POST | /security/emergency-stop | Stop creator-owned active sessions |
 | POST | /security/resume | Resume after password re-verification |
 
@@ -51,8 +62,8 @@ Phase 3 is not production-complete until these items are implemented and tested:
 
 1. MFA/TOTP setup, challenge, recovery codes, and revocation.
 2. Verified-email workflow and safe account recovery/password reset.
-4. Every future Project/Task API must enforce matching creator ownership on both the resource and linked records; database owner fields alone are not sufficient.
-5. Security tests for two-account isolation, refresh-token replay, CSRF/origin rejection, brute-force throttling, emergency-stop races, and shutdown/restart recovery.
-6. Independent security review and production configuration review.
+2. Every future Project/Task API must enforce matching creator ownership on both the resource and linked records; database owner fields alone are not sufficient.
+3. Security tests for two-account isolation, refresh-token replay, CSRF/origin rejection, brute-force throttling, emergency-stop races, and shutdown/restart recovery.
+4. Independent security review and production configuration review.
 
 The current rate limiter is process-local. Production multi-instance deployments must replace it with a shared store such as Redis and add edge-level abuse protection. The app must run behind HTTPS in production.
