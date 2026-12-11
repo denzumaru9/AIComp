@@ -61,7 +61,11 @@ describe('KnowledgeService Creator boundaries', () => {
       include: { chunks: { orderBy: { chunkIndex: 'asc' } } },
     });
     expect(db.knowledgeIngestionJob.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ creatorId: 'creator-a', idempotencyKey: 'request-001', status: 'INDEXED' }),
+      data: expect.objectContaining({
+        creator: { connect: { id: 'creator-a' } },
+        source: { connect: { id_creatorId: { id: 'source-a', creatorId: 'creator-a' } } },
+        idempotencyKey: 'request-001', status: 'INDEXED',
+      }),
     });
     expect(db.securityAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ creatorId: 'creator-a', action: 'knowledge.record.create', outcome: 'success' }),
