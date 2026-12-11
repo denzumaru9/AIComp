@@ -295,7 +295,7 @@ describe('KnowledgeService Creator boundaries', () => {
     const service = new KnowledgeService(db as unknown as PrismaClient);
     const result = await service.search('creator-a', 'no matching evidence');
     expect(result).toEqual({ query: 'no matching evidence', results: [] });
-    expect(db.evidenceReference.create).not.toHaveBeenCalled();
+    expect(db.evidenceReference.upsert).not.toHaveBeenCalled();
     expect(db.securityAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         creatorId: 'creator-a',
