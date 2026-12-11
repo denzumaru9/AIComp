@@ -7,7 +7,9 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - Deterministic opportunity assessment with four explainable components: demand evidence, customer fit, delivery readiness, and qualitative revenue potential.
 - PostgreSQL persistence through `OpportunityRecord`, with a Creator foreign key, scoped indexes, and migrations.
 - Authenticated Creator-scoped create, list, read, delete, and comparison endpoints. Every record query includes the authenticated `creatorId`; cross-Creator lookups return the same not-found response.
-- Mutations and comparisons are written to the security audit log.
+- Mutations, comparisons, and human review annotations are written to the security audit log.
+- Creator-scoped human review supports `REVIEWED`, `NEEDS_MORE_EVIDENCE`, and `REJECTED` states with a bounded review note.
+- Each linked evidence reference can be labeled `WEAK`, `MODERATE`, or `STRONG`, with a bounded note; labels are metadata only and do not alter the deterministic score or confidence.
 - Read-only comparison accepts 2–10 unique record IDs, fetches only records owned by the authenticated Creator, and ranks them by score with deterministic tie-breakers.
 - Opportunity evidence is linked through `OpportunityEvidenceReference` to Creator-owned `EvidenceReference` rows, which point to `KnowledgeRecord` and `KnowledgeSource`.
 - Creation verifies each evidence ID belongs to the authenticated Creator and is attached to a current KnowledgeRecord from an approved KnowledgeSource. Missing, stale, paused/revoked, and cross-Creator references are rejected.
@@ -29,10 +31,10 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - This is deterministic triage, not generative AI, live market research, a revenue forecast, or a guarantee of income.
 - No external market data ingestion, CRM integration, customer outreach, pricing recommendation, financial decision, or automated business action.
 - No automatic evidence ingestion, deduplication, or stale-reference refresh.
+- Evidence-quality labels are manual judgments and do not independently verify truth or source reliability.
 - No dashboard UI.
 - Human review must validate the underlying evidence and all scoring inputs before acting on an opportunity.
 
 ## Next targets
-1. Add creator-scoped human review annotations and evidence-quality labels without silently changing the deterministic score.
-2. Add evidence deduplication and stale-reference refresh handling.
-3. Integrate external market/customer sources only behind Phase 7 authorization and explicit consent.
+1. Add evidence deduplication and stale-reference refresh handling.
+2. Integrate external market/customer sources only behind Phase 7 authorization and explicit consent.
