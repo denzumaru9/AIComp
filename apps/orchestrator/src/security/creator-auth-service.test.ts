@@ -20,7 +20,7 @@ function makeDb() {
   };
   const db = {
     $transaction: vi.fn(async (callback: (value: typeof tx) => Promise<unknown>) => callback(tx)),
-    creator: { findUnique: vi.fn(async () => null) },
+    creator: { count: vi.fn(async () => 0), findUnique: vi.fn(async () => null) },
     creatorAuthSession: {
       create: vi.fn().mockResolvedValue({ id: 'auth-session-1' }),
       findUnique: vi.fn().mockResolvedValue(null),
@@ -105,5 +105,21 @@ describe('CreatorAuthService', () => {
     db.creatorAuthSession.updateMany.mockResolvedValueOnce({ count: 0 });
     const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
     await expect(service.refresh('a-valid-looking-refresh-token')).rejects.toMatchObject({ statusCode: 401 });
+  });
+  it('closes creator registration after the first owner account by default', async () => {
+    const { db, tx } = makeDb();
+    tx.creator.count.mockResolvedValueOnce(1);
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    await expect(service.register({ email: 'second@example.com', displayName: 'Second', password: 'another-long-password-123' }))
+      .rejects.toMatchObject({ statusCode: 403 });
+    expect(tx.creator.create).not.toHaveBeenCalled();
+  });
+
+  it('reports registration open only before the first creator exists', async () => {
+    const { db } = makeDb();
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    expect(await service.isRegistrationOpen()).toBe(true);
+    db.creator.count.mockResolvedValueOnce(1);
+    expect(await service.isRegistrationOpen()).toBe(false);
   });
 });
