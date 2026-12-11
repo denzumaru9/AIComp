@@ -150,7 +150,7 @@ describe('creator intelligence HTTP boundary', () => {
     const response = await fetch(`${base}/creator/knowledge/research?q=API%20security`, {
       headers: { Authorization: 'Bearer test-token' },
     });
-    const body = await response.json();
+    const body = await response.json() as { mode: string; status: string; evidenceRefs: string[]; assessment: { mode: string } };
 
     expect(response.status).toBe(200);
     expect(body.mode).toBe('DETERMINISTIC_EVIDENCE_ASSEMBLY');
