@@ -14,10 +14,22 @@ describe('ProviderCapabilityRegistry', () => {
 
     expect(provider?.status).toBe('proposed');
     expect(capability?.enabled).toBe(false);
+    expect(registry.getInvocableCapability('github.repository-metadata.read')).toBeUndefined();
     expect(registry.validateInput('github.repository-metadata.read', {
       owner: 'openai',
       repository: 'platform',
     })).toEqual({ success: true, data: { owner: 'openai', repository: 'platform' } });
+  });
+
+  it('allows invocation lookup only when both provider and capability are explicitly enabled', () => {
+    const provider = createDefaultProviderRegistry().getProvider('github')!;
+    const enabled = new ProviderCapabilityRegistry([{
+      ...provider,
+      status: 'enabled',
+      capabilities: provider.capabilities.map((capability) => ({ ...capability, enabled: true })),
+    }]);
+    expect(enabled.getInvocableCapability('github.repository-metadata.read')?.enabled).toBe(true);
+    expect(createDefaultProviderRegistry().getInvocableCapability('github.repository-metadata.read')).toBeUndefined();
   });
 
   it('rejects unknown providers and capabilities by default', () => {
