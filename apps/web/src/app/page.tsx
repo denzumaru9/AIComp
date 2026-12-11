@@ -9,11 +9,12 @@ type AccountState = {
   permissions: string[];
   emergencyStopped: boolean;
   emergencyStopReason: string | null;
+  mfaEnabled: boolean;
 };
 
 export default function HomePage() {
   const [account, setAccount] = useState<AccountState | null>(null);
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'recover'>('login');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,6 +25,17 @@ export default function HomePage() {
   const [securityOpen, setSecurityOpen] = useState(false);
   const [securitySessions, setSecuritySessions] = useState<Array<{ id: string; createdAt: string; lastUsedAt: string; expiresAt: string; current: boolean }>>([]);
   const [securityError, setSecurityError] = useState('');
+  const [mfaChallengeToken, setMfaChallengeToken] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [notice, setNotice] = useState('');
+  const [mfaSetupPassword, setMfaSetupPassword] = useState('');
+  const [mfaSecret, setMfaSecret] = useState('');
+  const [mfaSetupCode, setMfaSetupCode] = useState('');
+  const [mfaBackupCodes, setMfaBackupCodes] = useState<string[]>([]);
+  const [mfaDisablePassword, setMfaDisablePassword] = useState('');
+  const [mfaDisableCode, setMfaDisableCode] = useState('');
 
   const loadAccount = async () => setAccount(await fetchCreatorAccount());
 
@@ -60,7 +72,9 @@ export default function HomePage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Authentication failed');
+      if (result.mfaRequired) { setMfaChallengeToken(result.challengeToken); setPassword(''); return; }
       setAccessToken(result.accessToken);
+      if (Array.isArray(result.recoveryCodes)) setRecoveryCodes(result.recoveryCodes);
       await loadAccount();
       setPassword('');
     } catch (err) {
@@ -68,7 +82,91 @@ export default function HomePage() {
     } finally { setSubmitting(false); }
   };
 
-  const loadSecurity = async () => {
+
+  const submitMfa = async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/auth/mfa/verify`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeToken: mfaChallengeToken, code: mfaCode }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'MFA verification failed');
+      setAccessToken(result.accessToken);
+      setMfaChallengeToken('');
+      setMfaCode('');
+      await loadAccount();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'MFA verification failed');
+    } finally { setSubmitting(false); }
+  };
+
+  const submitRecovery = async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/auth/recover`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, recoveryCode, newPassword: password }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Account recovery failed');
+      setMode('login');
+      setPassword('');
+      setRecoveryCode('');
+      setNotice('Password berhasil diperbarui. Silakan masuk dengan password baru.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Account recovery failed');
+    } finally { setSubmitting(false); }
+  };
+
+  const startMfaSetup = async (event: FormEvent) => {
+    event.preventDefault();
+    const response = await fetch(`${API_URL}/security/mfa/setup`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${getAccessToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: mfaSetupPassword }),
+    });
+    const result = await response.json();
+    if (!response.ok) { setSecurityError(result.error ?? 'Unable to start MFA setup'); return; }
+    setMfaSecret(result.secret);
+    setMfaSetupPassword('');
+    setSecurityError('');
+  };
+
+  const enableMfa = async (event: FormEvent) => {
+    event.preventDefault();
+    const response = await fetch(`${API_URL}/security/mfa/enable`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${getAccessToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: mfaSetupCode }),
+    });
+    const result = await response.json();
+    if (!response.ok) { setSecurityError(result.error ?? 'Unable to enable MFA'); return; }
+    setMfaBackupCodes(result.recoveryCodes ?? []);
+    setMfaSecret('');
+    setMfaSetupCode('');
+    setAccount(result.account);
+  };
+
+  const disableMfa = async (event: FormEvent) => {
+    event.preventDefault();
+    const response = await fetch(`${API_URL}/security/mfa/disable`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${getAccessToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: mfaDisablePassword, code: mfaDisableCode }),
+    });
+    const result = await response.json();
+    if (!response.ok) { setSecurityError(result.error ?? 'Unable to disable MFA'); return; }
+    setMfaDisablePassword('');
+    setMfaDisableCode('');
+    setAccount(result);
+    setMfaBackupCodes([]);
+  };
+\n  const loadSecurity = async () => {
     const response = await fetch(`${API_URL}/security/sessions`, {
       headers: { Authorization: `Bearer ${getAccessToken()}` },
       cache: 'no-store',
@@ -142,6 +240,28 @@ export default function HomePage() {
 
   if (loading) return <main className="min-h-screen grid place-items-center bg-aicomp-bg text-aicomp-text">Memulihkan sesi kreator…</main>;
 
+  if (!account && mfaChallengeToken) return <main className="min-h-screen grid place-items-center bg-aicomp-bg px-4 text-aicomp-text">
+    <form onSubmit={submitMfa} className="w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-white/5 p-6">
+      <h1 className="text-2xl font-bold">Verifikasi dua langkah</h1>
+      <p className="text-sm text-white/60">Masukkan kode dari aplikasi authenticator atau kode cadangan.</p>
+      <input required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoComplete="one-time-code" placeholder="Kode verifikasi" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-3" />
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      <button disabled={submitting} className="w-full rounded-lg bg-cyan-500 px-4 py-3 font-semibold text-slate-950">Verifikasi</button>
+    </form>
+  </main>;
+
+  if (!account && mode === 'recover') return <main className="min-h-screen grid place-items-center bg-aicomp-bg px-4 text-aicomp-text">
+    <form onSubmit={submitRecovery} className="w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-white/5 p-6">
+      <h1 className="text-2xl font-bold">Pulihkan akun kreator</h1>
+      <p className="text-sm text-white/60">Gunakan salah satu recovery code yang disimpan saat pendaftaran.</p>
+      <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email akun" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-3" />
+      <input required value={recoveryCode} onChange={(e) => setRecoveryCode(e.target.value)} placeholder="Recovery code" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-3" />
+      <input required type="password" minLength={12} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password baru (min. 12 karakter)" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-3" />
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      <button disabled={submitting} className="w-full rounded-lg bg-cyan-500 px-4 py-3 font-semibold text-slate-950">Pulihkan akun</button>
+      <button type="button" onClick={() => { setMode('login'); setError(''); }} className="w-full text-sm text-cyan-300">Kembali ke login</button>
+    </form>
+  </main>;
   if (!account) return (
     <main className="min-h-screen grid place-items-center bg-aicomp-bg px-4 py-10 text-aicomp-text">
       <form onSubmit={submitAuth} className="w-full max-w-md space-y-5 rounded-2xl border border-white/10 bg-white/5 p-6 shadow-2xl">
@@ -160,13 +280,15 @@ export default function HomePage() {
           <input required type="password" minLength={12} maxLength={128} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-3" />
           {mode === 'register' && <span className="text-xs text-white/50">Minimal 12 karakter.</span>}
         </label>
+        {notice && <p className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p>}
         {error && <p role="alert" className="rounded-lg border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-200">{error}</p>}
         <button disabled={submitting} className="w-full rounded-lg bg-cyan-500 px-4 py-3 font-semibold text-slate-950 disabled:opacity-50">
           {submitting ? 'Memproses…' : mode === 'register' ? 'Buat akun kreator' : 'Masuk'}
         </button>
-        <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }} className="w-full text-sm text-cyan-300">
+        <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }} className="w-full text-sm text-cyan-300">
           {mode === 'login' ? 'Belum punya akun? Daftar kreator' : 'Sudah punya akun? Masuk'}
         </button>
+        {mode === 'login' && <button type="button" onClick={() => { setMode('recover'); setError(''); }} className="w-full text-xs text-white/50">Lupa password? Gunakan recovery code</button>}
       </form>
     </main>
   );
@@ -205,6 +327,29 @@ export default function HomePage() {
             </label>;
           })}
         </div>
+        <div className="space-y-3 rounded-xl border border-white/10 p-4">
+          <h3 className="font-semibold">Autentikasi dua langkah (MFA)</h3>
+          {account.mfaEnabled ? <form onSubmit={(event) => void disableMfa(event)} className="space-y-2">
+            <p className="text-xs text-emerald-300">MFA aktif untuk akun ini.</p>
+            <input required type="password" value={mfaDisablePassword} onChange={(e) => setMfaDisablePassword(e.target.value)} placeholder="Password akun" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2" />
+            <input required value={mfaDisableCode} onChange={(e) => setMfaDisableCode(e.target.value)} placeholder="Kode authenticator" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2" />
+            <button className="rounded-md border border-red-400/40 px-3 py-2 text-sm text-red-300">Nonaktifkan MFA</button>
+          </form> : mfaSecret ? <form onSubmit={(event) => void enableMfa(event)} className="space-y-2">
+            <p className="text-xs text-white/60">Tambahkan secret ini ke aplikasi authenticator, lalu masukkan kode enam digit.</p>
+            <code className="block break-all rounded bg-black/30 p-3 text-sm">{mfaSecret}</code>
+            <input required value={mfaSetupCode} onChange={(e) => setMfaSetupCode(e.target.value)} placeholder="Kode enam digit" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2" />
+            <button className="rounded-md bg-cyan-500 px-3 py-2 text-sm font-semibold text-slate-950">Aktifkan MFA</button>
+          </form> : <form onSubmit={(event) => void startMfaSetup(event)} className="space-y-2">
+            <p className="text-xs text-white/60">Lindungi login dengan aplikasi authenticator yang mendukung TOTP.</p>
+            <input required type="password" value={mfaSetupPassword} onChange={(e) => setMfaSetupPassword(e.target.value)} placeholder="Konfirmasi password" className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2" />
+            <button className="rounded-md border border-cyan-400/40 px-3 py-2 text-sm text-cyan-300">Siapkan MFA</button>
+          </form>}
+          {mfaBackupCodes.length > 0 && <div className="space-y-2 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3">
+            <p className="text-sm font-semibold text-amber-200">Simpan backup codes ini sekarang. Kode hanya ditampilkan sekali.</p>
+            <div className="grid grid-cols-2 gap-2">{mfaBackupCodes.map((code) => <code key={code} className="text-xs">{code}</code>)}</div>
+            <button onClick={() => setMfaBackupCodes([])} className="text-xs text-cyan-300">Saya sudah menyimpannya</button>
+          </div>}
+        </div>
         <div className="space-y-2">
           <h3 className="font-semibold">Sesi login aktif</h3>
           {securitySessions.length === 0 ? <p className="text-sm text-white/50">Tidak ada sesi aktif yang ditemukan.</p> : securitySessions.map((session) =>
@@ -217,6 +362,14 @@ export default function HomePage() {
           )}
         </div>
         {securityError && <p role="alert" className="text-sm text-red-300">{securityError}</p>}
+      </div>
+    </section>}
+    {recoveryCodes.length > 0 && <section className="border-b border-amber-400/30 bg-amber-400/5 p-4">
+      <div className="mx-auto max-w-5xl space-y-2">
+        <p className="font-semibold text-amber-200">Recovery codes akun — simpan sekarang</p>
+        <p className="text-xs text-white/60">Setiap kode hanya dapat dipakai sekali untuk memulihkan password. Kode tidak akan ditampilkan lagi.</p>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">{recoveryCodes.map((code) => <code key={code} className="rounded bg-black/30 p-2 text-center text-sm">{code}</code>)}</div>
+        <button onClick={() => setRecoveryCodes([])} className="text-xs text-cyan-300">Saya sudah menyimpannya</button>
       </div>
     </section>}
     {account.emergencyStopped ? <main className="mx-auto max-w-xl space-y-4 px-4 py-16">
