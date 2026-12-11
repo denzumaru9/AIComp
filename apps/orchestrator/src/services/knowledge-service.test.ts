@@ -131,6 +131,27 @@ describe('KnowledgeService Creator boundaries', () => {
     }, 'request-repeat')).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it('recovers a concurrent idempotency uniqueness race as a replay', async () => {
+    const db = database();
+    const expectedHash = requestHash('Concurrent request', 'same concurrent content');
+    db.$transaction.mockRejectedValueOnce(Object.assign(new Error('Unique constraint'), { code: 'P2002' }));
+    db.knowledgeIngestionJob.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        requestHash: expectedHash,
+        source: { id: 'source-a', records: [{ id: 'record-a', title: 'Concurrent request' }] },
+      });
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    const result = await service.createTextRecord('creator-a', {
+      title: 'Concurrent request',
+      content: 'same concurrent content',
+    }, 'request-concurrent');
+
+    expect(result.replayed).toBe(true);
+    expect(result.record.id).toBe('record-a');
+    expect(db.knowledgeSource.create).not.toHaveBeenCalled();
+  });
+
   it('deduplicates repeated content under a stable source key', async () => {
     const db = database();
     db.knowledgeSource.findUnique.mockResolvedValue({
