@@ -171,7 +171,7 @@ export class KnowledgeService {
       throw new AuthError(`limit must be an integer between 1 and ${MAX_RESULTS}`, 400);
     }
 
-    const rows = await this.db.$queryRaw<SearchRow[]>\`
+    const rows = await this.db.$queryRaw<SearchRow[]>`
       SELECT
         c."id",
         c."recordId",
@@ -192,7 +192,7 @@ export class KnowledgeService {
         AND plainto_tsquery('simple', ${query}) @@ to_tsvector('simple', c."content")
       ORDER BY "rank" DESC, r."retrievedAt" DESC
       LIMIT ${limit}
-    \`;
+    `;
 
     if (!rows.length) return { query, results: [] };
 
