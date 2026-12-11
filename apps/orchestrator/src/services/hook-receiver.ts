@@ -134,7 +134,7 @@ export class HookReceiver {
 
         // Map internal ID → name
         if (agentId && agentType) {
-          this.agentIdToName.set(agentId, agentType);
+          this.agentIdToName.set(this.sessionAgentKey(sessionId, agentId), agentType);
         }
 
         // SHUTDOWN DETECTION: if this agent already reported back, this is a shutdown re-spawn
@@ -167,14 +167,14 @@ export class HookReceiver {
       }
 
       case 'SubagentStop': {
-        const agentName = this.agentIdToName.get(agentId) ?? agentId;
+        const agentName = this.agentIdToName.get(this.sessionAgentKey(sessionId, agentId)) ?? agentId;
 
         // If this is a shutdown cycle agent, just clean up silently
         const scopedAgentKey = this.sessionAgentKey(sessionId, agentName);
         if (this.shutdownAgents.has(scopedAgentKey)) {
           console.log(`[Hook] ⏭️  Ignoring shutdown stop: ${agentName}`);
           this.shutdownAgents.delete(scopedAgentKey);
-          this.agentIdToName.delete(agentId);
+          this.agentIdToName.delete(this.sessionAgentKey(sessionId, agentId));
           break;
         }
 
@@ -328,8 +328,8 @@ export class HookReceiver {
     await this.updateAgentStatus('cea', AgentStatus.IDLE, sessionId);
     this.clearSessionSet(this.reportedAgents, sessionId);
     this.clearSessionSet(this.shutdownAgents, sessionId);
-    for (const [agentId, agentName] of this.agentIdToName) {
-      if (this.shutdownAgents.has(this.sessionAgentKey(sessionId, agentName))) this.agentIdToName.delete(agentId);
+    for (const key of this.agentIdToName.keys()) {
+      if (key.startsWith(prefix)) this.agentIdToName.delete(key);
     }
   }
 
