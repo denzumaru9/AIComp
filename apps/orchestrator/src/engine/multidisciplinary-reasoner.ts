@@ -93,7 +93,9 @@ export class MultidisciplinaryReasoner {
       };
     });
 
-    const selectedSpecialists = unique(perspectives.flatMap((item) => item.specialistIds)).slice(0, maxSpecialists);
+    const primaryByPerspective = perspectives.flatMap((item) => item.relevant ? item.specialistIds.slice(0, 1) : []);
+    const secondaryByPerspective = perspectives.flatMap((item) => item.relevant ? item.specialistIds.slice(1) : []);
+    const selectedSpecialists = unique([...primaryByPerspective, ...secondaryByPerspective]).slice(0, maxSpecialists);
     if (request.length > 0 && selectedSpecialists.length === 0 && this.knowledge.has('product-manager')) {
       selectedSpecialists.push('product-manager');
     }
@@ -102,7 +104,7 @@ export class MultidisciplinaryReasoner {
     const boundedPerspectives = perspectives.map((item) => ({
       ...item,
       specialistIds: item.specialistIds.filter((id) => selected.has(id)),
-      relevant: item.relevant && item.specialistIds.some((id) => selected.has(id)),
+      relevant: item.relevant,
     }));
 
     return {
