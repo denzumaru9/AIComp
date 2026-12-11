@@ -42,6 +42,7 @@ const envSchema = z.object({
   AICOMP_HOOK_SECRET: z.string().min(32).optional(),
   AICOMP_AUTH_SECRET: z.string().min(32),
   AICOMP_WEB_ORIGIN: z.string().url().optional(),
+  AICOMP_ALLOW_PUBLIC_REGISTRATION: z.enum(['true', 'false']).default('false'),
 });
 
 export type Config = z.infer<typeof envSchema>;
