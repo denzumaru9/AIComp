@@ -194,19 +194,37 @@ export class SessionGateway {
   async stopSession(sessionId: string): Promise<void> {
     this.clearIdleTimer(sessionId);
     const active = this.sessions.get(sessionId);
+    let closeError: unknown;
+
     if (active) {
-      await active.handle.close();
-      this.sessions.delete(sessionId);
+      try {
+        await active.handle.close();
+      } catch (error) {
+        closeError = error;
+      } finally {
+        // Remove the in-memory session even when the provider fails to close.
+        // The persisted STOPPED state prevents accidental reuse after this point.
+        this.sessions.delete(sessionId);
+      }
+
       for (const agentId of active.activeAgents) {
         await this.db.agent.update({
           where: { configId: agentId },
           data: { status: 'IDLE', sessionId: null, taskId: null },
         }).catch(() => undefined);
-        await this.eventBus.publishStatus(agentId, 'IDLE');
+        await this.eventBus.publishStatus(agentId, 'IDLE').catch(() => undefined);
       }
     }
+
+    // Persist the terminal state regardless of provider shutdown outcome.
     await this.db.session.updateMany({ where: { sessionId }, data: { status: 'STOPPED' } });
     console.log(`[SessionGW] Session stopped: ${sessionId}`);
+
+    if (closeError) {
+      throw new Error(`Session ${sessionId} was marked STOPPED, but its adapter did not close cleanly`, {
+        cause: closeError,
+      });
+    }
   }
 
   async stopAll(): Promise<void> {
@@ -244,7 +262,15 @@ export class SessionGateway {
       return;
     }
     console.log(`[SessionGW] Hibernating session: ${sessionId}`);
-    await active.handle.close();
+    try {
+      await active.handle.close();
+    } catch (error) {
+      // Keep the live handle registered and retry after another idle interval.
+      this.resetIdleTimer(sessionId);
+      throw error;
+    }
+
+    if (this.sessions.get(sessionId) !== active) return;
     this.sessions.delete(sessionId);
     this.idleTimers.delete(sessionId);
     await this.db.session.updateMany({ where: { sessionId }, data: { status: 'IDLE' } });
