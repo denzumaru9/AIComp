@@ -1,5 +1,6 @@
 -- Consolidate duplicate evidence references without losing opportunity links.
-CREATE TEMP TABLE "EvidenceReferenceDedupMap" ON COMMIT DROP AS
+DROP TABLE IF EXISTS "EvidenceReferenceDedupMap";
+CREATE TEMP TABLE "EvidenceReferenceDedupMap" AS
 SELECT "id" AS "duplicateId", "canonicalId"
 FROM (
   SELECT
@@ -40,3 +41,5 @@ WHERE evidence."id" = mapping."duplicateId";
 
 CREATE UNIQUE INDEX "EvidenceReference_creatorId_recordId_contentHash_locator_key"
 ON "EvidenceReference"("creatorId", "recordId", "contentHash", "locator");
+
+DROP TABLE "EvidenceReferenceDedupMap";
