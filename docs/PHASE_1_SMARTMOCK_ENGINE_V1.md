@@ -41,4 +41,5 @@ See `docs/SMARTMOCK_ENGINE.md` for the implementation pipeline and guarantees. C
 ## Acceptance evidence
 
 - Phase 1 deterministic SmartMock CI: [run 48736420420](https://github.com/denzumaru9/AIComp/actions/runs/48736420420), head `7602b520ac640f48f7855a8ca101e40adfc3eef9`; all workflow steps completed successfully. The test summary recorded 24 tests across 6 test files.
-- The current Phase 2 branch CI is being re-run after the audit fixes; do not treat the historical run as verification of later commits.
+
+- Latest cumulative Phase 0–2 verification: [GitHub Actions run #48841487619](https://github.com/denzumaru9/AIComp/actions/runs/48841487619), completed **SUCCESS** on exact head `584ad6295b2cf76967dde0a3bca0c6a51c58fbc2`. The orchestrator suite passed 45 tests across 8 files. SmartMock remains deterministic and simulated.
