@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, and Phase 5 evidence assembly implemented. Latest fully passing CI is commit `d8d94c5`; later conflict-boundary documentation changes are awaiting CI.  
+**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, and Phase 5 evidence assembly implemented. Latest fully passing CI is commit `f022e9b` (run `48820144185`).  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
@@ -150,7 +150,7 @@ Audit performed against the Phase 6 branch before runtime changes:
 
 ### Decisions for the first implementation slice
 
-1. Use PostgreSQL through Prisma as the initial durable store for source metadata, record metadata, normalized text chunks, evidence references, and ingestion-job state. This avoids inventing a second storage system before capacity requirements are measured. **Implemented in the initial schema/migration commit; CI validation is pending.**
+1. Use PostgreSQL through Prisma as the initial durable store for source metadata, record metadata, normalized text chunks, evidence references, and ingestion-job state. This avoids inventing a second storage system before capacity requirements are measured. **Implemented in the initial schema/migration commit; Prisma validation and database migrations pass in CI.**
 2. Make Creator ownership explicit on every persisted knowledge object. Use composite Creator-qualified foreign keys between source, record, chunk, evidence, and ingestion job rows so mismatched Creator references are rejected by the database as well as service predicates.
 3. Begin with bounded plain-text ingestion only. No arbitrary URL fetching, archive extraction, office/PDF active-content parsing, browser, shell, or external connector ingestion is enabled in this slice.
 4. Use PostgreSQL full-text search over normalized chunk text as the initial lexical index. No embedding/vector dependency is introduced.
