@@ -111,17 +111,39 @@ export function validateIntelligencePlan(value: unknown): ContractIssue[] {
       ids.add(task.id);
     }
   });
+  const graph = new Map<string, string[]>();
   value.tasks.forEach((task, index) => {
-    if (!isRecord(task) || !Array.isArray(task.dependsOn)) return;
+    if (!isRecord(task) || !isNonEmptyString(task.id) || !Array.isArray(task.dependsOn)) return;
+    graph.set(task.id, task.dependsOn.filter((dependency): dependency is string => typeof dependency === 'string'));
     task.dependsOn.forEach((dependency, depIndex) => {
       if (typeof dependency === 'string' && !value.tasks.some((candidate) => isRecord(candidate) && candidate.id === dependency)) {
         issues.push({ path: `tasks[${index}].dependsOn[${depIndex}]`, message: 'Dependency does not exist in this plan.' });
       }
-      if (isRecord(task) && dependency === task.id) {
+      if (dependency === task.id) {
         issues.push({ path: `tasks[${index}].dependsOn[${depIndex}]`, message: 'A task cannot depend on itself.' });
       }
     });
   });
+
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const visit = (id: string): boolean => {
+    if (visiting.has(id)) return true;
+    if (visited.has(id)) return false;
+    visiting.add(id);
+    for (const dependency of graph.get(id) ?? []) {
+      if (graph.has(dependency) && visit(dependency)) return true;
+    }
+    visiting.delete(id);
+    visited.add(id);
+    return false;
+  };
+  for (const id of graph.keys()) {
+    if (visit(id)) {
+      issues.push({ path: 'tasks', message: 'Dependency graph contains a cycle.' });
+      break;
+    }
+  }
   return issues;
 }
 
