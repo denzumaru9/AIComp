@@ -99,6 +99,39 @@ describe('MultidisciplinaryReasoner', () => {
     }
   });
 
+  it('caps requested specialist selection at the hard limit of eight', () => {
+    const result = reasoner.analyze(
+      'Produk aplikasi bisnis API database keamanan deployment monitoring testing audit',
+      { maxSpecialists: 100 },
+    );
+    expect(result.selectedSpecialists.length).toBeLessThanOrEqual(8);
+    expect(isKnownSpecialistAssessment(result, knowledge.list())).toBe(true);
+  });
+
+  it('rejects invalid mode, duplicate perspectives, and inconsistent blind spots', () => {
+    const result = reasoner.analyze('Audit keamanan aplikasi');
+    const invalidMode = { ...result, mode: 'GENERATIVE_AI' };
+    const duplicatePerspective = {
+      ...result,
+      perspectives: [...result.perspectives.slice(0, -1), result.perspectives[0]],
+    };
+    const inconsistentBlindSpots = { ...result, blindSpots: [] };
+    expect(isKnownSpecialistAssessment(invalidMode as never, knowledge.list())).toBe(false);
+    expect(isKnownSpecialistAssessment(duplicatePerspective as never, knowledge.list())).toBe(false);
+    expect(isKnownSpecialistAssessment(inconsistentBlindSpots, knowledge.list())).toBe(false);
+  });
+
+  it('rejects duplicate evidence references and specialist lists above the hard limit', () => {
+    const result = reasoner.analyze('Audit keamanan aplikasi');
+    const duplicateEvidence = { ...result, evidenceRefs: ['request-text', 'request-text'] };
+    const excessiveSpecialists = {
+      ...result,
+      selectedSpecialists: Array.from({ length: 9 }, (_, index) => `specialist-${index}`),
+    };
+    expect(isKnownSpecialistAssessment(duplicateEvidence, knowledge.list())).toBe(false);
+    expect(isKnownSpecialistAssessment(excessiveSpecialists, knowledge.list())).toBe(false);
+  });
+
   it('does not claim that selected specialists performed work or verified results', () => {
     const result = reasoner.analyze('Buat website dan lakukan audit keamanan');
     expect(result.limitations).toContain('Spesialis yang terpilih belum menjalankan tugas atau memverifikasi hasil.');
