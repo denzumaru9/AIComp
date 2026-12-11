@@ -61,7 +61,7 @@ export class IntentIntelligence {
     if (original.length < 4) {
       ambiguities.push({ question: 'Apa hasil yang ingin dicapai?', impact: 'Tujuan belum cukup jelas untuk memilih tindakan.' });
     }
-    if (/\b(itu|tersebut|yang tadi|it|that|those)\b/i.test(original) && !(options.priorContext?.turns.length)) {
+    if (/\b(itu|tersebut|yang tadi|it|that|those)\b/i.test(original) && !/^apa itu\b/i.test(original) && !(options.priorContext?.turns.length)) {
       ambiguities.push({ question: 'Hal atau objek mana yang dimaksud?', impact: 'Rujukan konteks tidak tersedia pada sesi ini.' });
     }
     if (/(hapus|delete|transfer|kirim uang|format|reset|publish|deploy|kirim ke)/i.test(original) &&
