@@ -70,4 +70,25 @@ describe('CreatorAuthService', () => {
     await expect(service.assertNotEmergencyStopped('creator-1'))
       .rejects.toMatchObject({ statusCode: 423 });
   });
+
+  it('lists and revokes only sessions belonging to the creator', async () => {
+    const { db } = makeDb();
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    const sessions = await service.listSessions('creator-1', 'auth-session-1');
+    expect(sessions[0]?.current).toBe(true);
+    await service.revokeSession('creator-1', 'auth-session-1');
+    expect(db.creatorAuthSession.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'auth-session-1', creatorId: 'creator-1', revokedAt: null },
+    }));
+  });
+
+  it('allows creator permission changes but protects the emergency security control', async () => {
+    const { db } = makeDb();
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    await service.updatePermission('creator-1', 'session', 'create', false);
+    expect(db.creatorPermission.upsert).toHaveBeenCalled();
+    await expect(service.updatePermission('creator-1', 'security', 'manage', false))
+      .rejects.toMatchObject({ statusCode: 400 });
+  });
+
 });
