@@ -48,24 +48,15 @@ export class WebSocketServer {
         next(new Error('Unauthorized'));
       }
     });
-  }
-    this.authService = authService;
-    this.io.use(async (socket, next) => {
-      try {
-        const token = String(socket.handshake.auth?.token ?? '');
-        if (!token) throw new Error('Missing access token');
-        const identity = await authService.authenticate(token);
-        socket.data.creatorId = identity.creatorId;
-        next();
-      } catch {
-        next(new Error('Unauthorized'));
-      }
-    });
     this.io.on('connection', (socket) => {
       const token = String(socket.handshake.auth?.token ?? '');
       socket.use(async (_packet, next) => {
-        try { await authService.authenticate(token); next(); }
-        catch { next(new Error('Authentication expired or revoked')); }
+        try {
+          await authService.authenticate(token);
+          next();
+        } catch {
+          next(new Error('Authentication expired or revoked'));
+        }
       });
     });
   }
