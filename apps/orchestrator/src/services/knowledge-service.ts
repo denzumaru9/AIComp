@@ -3,7 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { AuthError } from '../security/creator-auth-service.js';
 
 const MAX_TITLE = 160;
-const MAX_CONTENT_CHARS = 60_000;
+const MAX_CONTENT_CHARS = 12_000;
 const MAX_QUERY_CHARS = 200;
 const MAX_RESULTS = 10;
 const CHUNK_SIZE = 1_200;
