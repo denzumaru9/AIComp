@@ -8,6 +8,9 @@ const MAX_QUERY_CHARS = 200;
 const MAX_RESULTS = 10;
 const CHUNK_SIZE = 1_200;
 const CHUNK_OVERLAP = 120;
+const SECRET_TEXT = /\\b(password|access token|refresh token|recovery code|api key|private key|secret key)\\b/i;
+const SECRET_VALUE = /\\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})\\b/;
+
 
 type SearchRow = {
   id: string;
