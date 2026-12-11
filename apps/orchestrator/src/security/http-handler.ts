@@ -75,7 +75,7 @@ function createRateLimiter() {
   };
 }
 
-export function createCreatorAuthHandler(db: PrismaClient, auth: CreatorAuthService) {
+export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthService, onEmergencyStop?: (creatorId: string) => Promise<void>) {
   const allowAttempt = createRateLimiter();
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -149,6 +149,7 @@ export function createCreatorAuthHandler(db: PrismaClient, auth: CreatorAuthServ
         await auth.requirePermission(identity.creatorId, 'security', 'manage');
         const body = await readBody(req);
         await auth.emergencyStop(identity.creatorId, typeof body.reason === 'string' ? body.reason : undefined);
+        await onEmergencyStop?.(identity.creatorId);
         send(res, 200, { ok: true, emergencyStopped: true });
         return true;
       }
