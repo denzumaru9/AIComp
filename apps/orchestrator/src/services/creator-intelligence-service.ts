@@ -25,6 +25,7 @@ function json(value: unknown, field: string, maxBytes = 12000): Prisma.InputJson
   const serialized = JSON.stringify(value);
   if (!serialized || serialized.length > maxBytes) throw new AuthError(`${field} is too large or invalid`, 400);
   const scan = (item: unknown): void => {
+    if (typeof item === 'string' && SECRET_TEXT.test(item)) throw new AuthError('Credential-like information cannot be stored in Creator context', 400);
     if (Array.isArray(item)) return item.forEach(scan);
     if (item && typeof item === 'object') {
       for (const [key, child] of Object.entries(item)) {
@@ -102,7 +103,6 @@ export class CreatorIntelligenceService {
 
   async createGoal(creatorId: string, input: unknown) {
     const body = object(input);
-    const source = provenance(body.provenance);
     const priority = body.priority ?? 'MEDIUM';
     const status = body.status ?? 'ACTIVE';
     if (!['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(String(priority))) throw new AuthError('Invalid goal priority', 400);
@@ -173,7 +173,7 @@ export class CreatorIntelligenceService {
       value: json(body.value, 'value'),
       provenance: source,
       confidence: confidence(body.confidence, source),
-      active: body.active === undefined ? true : Boolean(body.active),
+      active: body.active === undefined ? true : (() => { if (typeof body.active !== 'boolean') throw new AuthError('active must be boolean', 400); return body.active; })(),
     } });
     await this.audit(creatorId, 'creator_context.constraint.create', record.id);
     return record;
@@ -188,6 +188,8 @@ export class CreatorIntelligenceService {
       if (typeof body.active !== 'boolean') throw new AuthError('active must be boolean', 400);
       data.active = body.active;
     }
+    if ('confidence' in body && !('provenance' in body)) throw new AuthError('provenance is required when changing confidence', 400);
+    if ('confidence' in body && !('provenance' in body)) throw new AuthError('provenance is required when changing confidence', 400);
     if ('provenance' in body || 'confidence' in body) {
       const source = provenance(body.provenance);
       data.provenance = source;
