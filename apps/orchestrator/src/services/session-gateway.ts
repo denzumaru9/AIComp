@@ -101,8 +101,40 @@ export class SessionGateway {
     private idleTimeoutMs: number = 30 * 60 * 1000,
   ) {}
 
+  private creatorOperationTails = new Map<string, Promise<void>>();
+
+  private async withCreatorLock<T>(creatorId: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.creatorOperationTails.get(creatorId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => { release = resolve; });
+    this.creatorOperationTails.set(creatorId, current);
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+      if (this.creatorOperationTails.get(creatorId) === current) {
+        this.creatorOperationTails.delete(creatorId);
+      }
+    }
+  }
+
+  private async assertCreatorCanRun(creatorId: string): Promise<void> {
+    const state = await this.db.creatorSafetyState.findUnique({
+      where: { creatorId },
+      select: { emergencyStopped: true },
+    });
+    if (state?.emergencyStopped) {
+      throw new Error('JARVIS is stopped by the creator emergency control');
+    }
+  }
+
   async createSession(projectName: string, initialPrompt: string, targetAgent?: string, creatorId?: string): Promise<string> {
-    return this.openSession(projectName, initialPrompt, undefined, targetAgent, creatorId);
+    if (!creatorId) return this.openSession(projectName, initialPrompt, undefined, targetAgent);
+    return this.withCreatorLock(creatorId, async () => {
+      await this.assertCreatorCanRun(creatorId);
+      return this.openSession(projectName, initialPrompt, undefined, targetAgent, creatorId);
+    });
   }
 
   private async openSession(
@@ -199,7 +231,22 @@ export class SessionGateway {
     return sessionId;
   }
 
-  async sendMessage(sessionId: string, message: string, targetAgent?: string): Promise<void> {
+  async sendMessage(sessionId: string, message: string, targetAgent?: string, creatorId?: string): Promise<void> {
+    if (creatorId) {
+      return this.withCreatorLock(creatorId, async () => {
+        await this.assertCreatorCanRun(creatorId);
+        const owned = await this.db.session.findFirst({
+          where: { sessionId, creatorId, status: { not: 'STOPPED' } },
+          select: { sessionId: true },
+        });
+        if (!owned) throw new Error('Session not found or stopped');
+        return this.sendMessageInternal(sessionId, message, targetAgent, creatorId);
+      });
+    }
+    return this.sendMessageInternal(sessionId, message, targetAgent);
+  }
+
+  private async sendMessageInternal(sessionId: string, message: string, targetAgent?: string, creatorId?: string): Promise<void> {
     const active = this.sessions.get(sessionId);
     if (active) {
       await this.db.session.update({ where: { sessionId }, data: { status: 'ACTIVE' } });
@@ -248,7 +295,7 @@ export class SessionGateway {
 
     // An IDLE session has been hibernated. Reopen it with the adapter's resume ID.
     const saved = await this.db.session.findUnique({ where: { sessionId } });
-    if (!saved || saved.status === 'STOPPED') {
+    if (!saved || saved.status === 'STOPPED' || (creatorId && saved.creatorId !== creatorId)) {
       throw new Error(`Session is not available: ${sessionId}`);
     }
     await this.openSession(saved.projectName, message, sessionId, targetAgent, saved.creatorId ?? undefined);
@@ -331,10 +378,12 @@ export class SessionGateway {
   }
 
   async stopCreatorSessions(creatorId: string): Promise<void> {
-    const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });
-    const results = await Promise.allSettled(sessions.map((session) => this.stopSession(session.sessionId)));
-    const failed = results.filter((result) => result.status === 'rejected');
-    if (failed.length) throw new Error(`Emergency stop completed with ${failed.length} session shutdown failure(s)`);
+    await this.withCreatorLock(creatorId, async () => {
+      const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });
+      const results = await Promise.allSettled(sessions.map((session) => this.stopSession(session.sessionId)));
+      const failed = results.filter((result) => result.status === 'rejected');
+      if (failed.length) throw new Error(`Emergency stop completed with ${failed.length} session shutdown failure(s)`);
+    });
   }
 
   async stopAll(): Promise<void> {
