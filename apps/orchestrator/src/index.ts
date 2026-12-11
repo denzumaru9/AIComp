@@ -1,5 +1,7 @@
 import http from 'http';
 import { randomBytes } from 'node:crypto';
+import { CreatorAuthService } from './security/creator-auth-service.js';
+import { createCreatorAuthHandler } from './security/http-handler.js';
 import { loadConfig } from './config.js';
 import { getDb, disconnectDb } from './services/db-service.js';
 import { getRedisPublisher, getRedisSubscriber, disconnectRedis } from './services/redis-service.js';
@@ -14,7 +16,7 @@ import type { PrismaClient } from '@prisma/client';
 
 async function main() {
   const config = loadConfig();
-  const hookSecret = process.env.AICOMP_HOOK_SECRET || randomBytes(32).toString('hex');
+  const authService = new CreatorAuthService(getDb(), config.AICOMP_AUTH_SECRET);\n  const hookSecret = process.env.AICOMP_HOOK_SECRET || randomBytes(32).toString('hex');
   process.env.AICOMP_HOOK_SECRET = hookSecret;
   if (!process.env.AICOMP_ACCESS_TOKEN) {
     console.warn('[AIComp] WARNING: AICOMP_ACCESS_TOKEN is not set; WebSocket access is unauthenticated. Keep the forwarded port private.');
@@ -42,7 +44,7 @@ async function main() {
   // HTTP server handles both hooks (POST /hooks/event) and WebSocket upgrades
   const hookHandler = hookReceiver.handler();
   const httpServer = http.createServer((req, res) => {
-    if (req.method === 'GET' && req.url === '/health') {
+    void authHandler(req, res).then((handled) => {\n      if (handled) return;\n      if (req.method === 'GET' && req.url === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ status: 'ok', adapter: config.AICOMP_ADAPTER }));
       return;
