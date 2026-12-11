@@ -137,3 +137,25 @@ Phase 6 implementation is complete only when all acceptance criteria are evidenc
 - Which lexical retrieval implementation fits the existing database and scale assumptions?
 - Which source types are permitted in the first release, and which require a later connector phase?
 - What evidence excerpt limits and copyright handling are required for external sources?
+
+## 12. Repository audit and implementation decisions
+
+Audit performed against the Phase 6 branch before runtime changes:
+
+- **Database:** PostgreSQL is the configured durable database and Prisma is the existing schema/migration layer. Creator-owned records already use a required `creatorId`, Creator foreign keys with cascade deletion, and Creator-leading indexes.
+- **Creator service pattern:** authenticated handlers obtain `creatorId` from the verified access-token identity, then pass it into services. Services scope reads and writes by that identity; updates/deletes use Creator-qualified `updateMany`/`deleteMany` predicates and verify exactly one row changed. Multi-step mutations write `SecurityAuditLog` in the same Prisma transaction.
+- **Authorization:** existing Creator context routes use the `creator_context` read/manage permissions. Phase 6 will reuse that established permission boundary initially rather than inventing a parallel permission system.
+- **Storage:** no general-purpose document/object-storage abstraction was found in the orchestrator service layer. The existing file watcher only observes the local Claude teams/tasks directories and is not a safe document store. Redis is used for coordination/rate limiting, not durable document content.
+- **Dependencies:** Prisma, PostgreSQL, Redis and Zod are already available. No additional database, vector service, paid model, or storage vendor is required for the first implementation.
+
+### Decisions for the first implementation slice
+
+1. Use PostgreSQL through Prisma as the initial durable store for source metadata, record metadata, normalized text chunks, evidence references, and ingestion-job state. This avoids inventing a second storage system before capacity requirements are measured.
+2. Make Creator ownership explicit on every persisted knowledge object. Use composite Creator-qualified foreign keys between source, record, chunk, evidence, and ingestion job rows so mismatched Creator references are rejected by the database as well as service predicates.
+3. Begin with bounded plain-text ingestion only. No arbitrary URL fetching, archive extraction, office/PDF active-content parsing, browser, shell, or external connector ingestion is enabled in this slice.
+4. Use PostgreSQL full-text search over normalized chunk text as the initial lexical index. No embedding/vector dependency is introduced.
+5. Keep content chunks separate from source/record metadata. Deletion of a source cascades to its records, chunks, evidence references, and ingestion jobs. Retention and deletion behavior must be tested before any production use.
+6. Preserve source trust classification; external/unverified content never becomes trusted instructions. Evidence references point to a Creator-owned record and stable text locator.
+7. Ingestion remains synchronous/manual in the initial slice; the job table establishes bounded, idempotent state but does not imply a worker or autonomous ingestion queue.
+
+These decisions are implementation constraints, not a production approval. Independent human security review and the upstream Phase 3–4 gates remain mandatory.
