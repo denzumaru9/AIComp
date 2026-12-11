@@ -1,8 +1,10 @@
 import { mkdtempSync, mkdirSync, symlinkSync, rmSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import type { ChildProcess } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { resolveWorkspaceCwd } from './runtime-policy.js';
+import { resolveWorkspaceCwd, waitForProviderSessionInitialization } from './runtime-policy.js';
 
 describe('provider workspace policy', () => {
   let root: string | undefined;
@@ -38,5 +40,37 @@ describe('provider workspace policy', () => {
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }
+  });
+});
+
+describe('provider process startup', () => {
+  it('resolves when a session ID becomes available', async () => {
+    const proc = new EventEmitter() as ChildProcess;
+    let sessionId = '';
+    const startup = waitForProviderSessionInitialization(proc, () => sessionId, 500);
+    sessionId = 'session-ready';
+    await expect(startup).resolves.toBeUndefined();
+    expect(proc.listenerCount('error')).toBe(0);
+    expect(proc.listenerCount('close')).toBe(0);
+  });
+
+  it('rejects when the process exits before session initialization', async () => {
+    const proc = new EventEmitter() as ChildProcess;
+    const startup = waitForProviderSessionInitialization(proc, () => '', 500);
+    proc.emit('close', 1, null);
+    await expect(startup).rejects.toThrow('exited before session initialization');
+  });
+
+  it('rejects immediately on a process startup error', async () => {
+    const proc = new EventEmitter() as ChildProcess;
+    const startup = waitForProviderSessionInitialization(proc, () => '', 500);
+    proc.emit('error', new Error('spawn ENOENT'));
+    await expect(startup).rejects.toThrow('spawn ENOENT');
+  });
+
+  it('times out if the provider never announces a session', async () => {
+    const proc = new EventEmitter() as ChildProcess;
+    await expect(waitForProviderSessionInitialization(proc, () => '', 20))
+      .rejects.toThrow('did not initialize a session');
   });
 });
