@@ -97,7 +97,7 @@ describe('SmartMock Engine components', () => {
     );
     expect(summary.disclaimer).toContain('bukan pekerjaan nyata');
     expect(summary.selectedAgents.length).toBeGreaterThan(0);
-    expect(events.some((event) => String(event.data.text ?? '').includes('SIMULASI MOCK'))).toBe(true);
+    expect(events.some((event) => String(event.data.text ?? '').includes('SMART INTELLIGENCE CORE'))).toBe(true);
     expect(events.every((event) => event.stream !== 'error')).toBe(true);
     expect(summary.plan?.length).toBe(summary.simulatedSteps);
   });
