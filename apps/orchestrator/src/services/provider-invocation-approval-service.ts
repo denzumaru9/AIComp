@@ -68,7 +68,7 @@ export class ProviderInvocationApprovalService {
         },
       });
       return created;
-    });
+    }, { isolationLevel: 'Serializable' });
 
     return { approvalId: approval.id, approvalToken: token, expiresAt: approval.expiresAt };
   }
@@ -123,6 +123,6 @@ export class ProviderInvocationApprovalService {
         },
       });
       return { approved: true as const };
-    });
+    }, { isolationLevel: 'Serializable' });
   }
 }
