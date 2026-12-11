@@ -114,6 +114,7 @@ A provider adapter cannot select its own Creator identity, bypass authorization,
 - [x] Define default-deny behavior, Creator isolation, audit, Emergency Stop, and untrusted-provider-data rules.
 - [x] Separate read-only from write-capable operations and set human confirmation as the default for writes.
 - [x] Implement a static provider/capability registry with strict schemas and deterministic tests.
+- [x] Implement a pure fail-closed invocation policy covering Creator ownership, connection state, explicit Creator permission, Emergency Stop, exact scopes, write confirmation, and critical-risk denial.
 - [ ] Add Creator-scoped connection metadata only after schema and deletion/retention review.
 - [ ] Add a dedicated secret-management interface; no raw secret persistence.
 - [ ] Add OAuth state/nonce/PKCE and callback security tests before enabling any OAuth provider.
@@ -122,15 +123,15 @@ A provider adapter cannot select its own Creator identity, bypass authorization,
 - [ ] Add webhook verification, replay protection, and bounded event ingestion only for providers that require it.
 - [ ] Add write-capable adapters individually with explicit confirmation and human review.
 
-## 7. Implemented registry slice
+## 7. Implemented registry and authorization-policy slices
 
 The current code adds `ProviderCapabilityRegistry` as a static metadata-only catalog. It validates provider/capability identifiers, uniqueness, HTTPS documentation links, scope syntax, risk/access classification, bounded payload sizes, timeouts, retries, concurrency, and rate limits. Capability input and output are validated with strict Zod schemas and JSON byte limits. Returned metadata uses defensive copies. Write capabilities must require human confirmation; critical capabilities cannot be enabled through this static registry.
 
-Invocation lookup additionally requires both the provider status and the individual capability to be explicitly `enabled`; a proposed, paused, or retired provider cannot yield an invocable capability. The default GitHub repository-metadata capability is **proposed and disabled**. It is only a contract example: there is no SDK, token, credential storage, HTTP client, invocation route, or external request. Unit tests cover unknown IDs, malformed/oversized data, duplicate IDs, provider binding, write confirmation, critical capability enablement, HTTPS documentation URLs, defensive copies, and JSON serialization failures.
+Invocation lookup additionally requires both the provider status and the individual capability to be explicitly `enabled`; a proposed, paused, or retired provider cannot yield an invocable capability. The default GitHub repository-metadata capability is **proposed and disabled**. It is only a contract example: there is no SDK, token, credential storage, HTTP client, invocation route, or external request. Unit tests cover unknown IDs, malformed/oversized data, duplicate IDs, provider binding, write confirmation, critical capability enablement, HTTPS documentation URLs, defensive copies, and JSON serialization failures.\n\nA separate pure policy function (`evaluateProviderInvocation`) fails closed unless the verified Creator context matches the connection owner, provider and capability are enabled, the connection is active, Creator permission is explicitly allowed, Emergency Stop is off, all declared scopes are granted, and any required human confirmation has been validated by the caller. It also rejects critical-risk capabilities and write-capability definitions that omit mandatory confirmation. The policy performs no database access, secret resolution, or external calls. The confirmation flag is a trusted gateway input, not a substitute for implementing fresh, Creator- and capability-bound approval records.
 
 ## 8. Acceptance criteria
 
-- [x] Unknown providers and capabilities are denied by the registry; connection-state and runtime-scope authorization remain future gateway work.
+- [x] Unknown providers and capabilities are denied by the registry; a pure policy function now covers connection state, Creator permission, Emergency Stop, scope matching, and confirmation gates. Persisted connections, fresh approval records, and gateway enforcement remain future work.
 - [ ] Every connection and invocation is Creator-scoped and cross-Creator access is tested.
 - [ ] No secret value is stored in app tables, returned to clients, logged, audited, or indexed.
 - [ ] Provider adapters cannot bypass the invocation gateway or choose a Creator identity.
