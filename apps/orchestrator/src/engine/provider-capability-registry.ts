@@ -80,6 +80,15 @@ export class ProviderCapabilityRegistry {
     return capability ? this.copyCapability(capability) : undefined;
   }
 
+  /** Returns a capability only when both provider and capability are explicitly enabled. */
+  getInvocableCapability(capabilityId: string): CapabilityDefinition | undefined {
+    const capability = this.capabilities.get(capabilityId);
+    if (!capability || !capability.enabled) return undefined;
+    const provider = this.providers.get(capability.providerId);
+    if (!provider || provider.status !== 'enabled') return undefined;
+    return this.copyCapability(capability);
+  }
+
   validateInput(capabilityId: string, input: unknown):
     | { success: true; data: unknown }
     | { success: false; issues: string[] } {
