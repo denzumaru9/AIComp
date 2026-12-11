@@ -6,6 +6,8 @@ The repository does not currently contain a numbered Phase 4 specification. This
 
 ## Goal
 
+Implementation branch: `phase-4/real-ai-execution-runtime` (stacked on Phase 3).
+
 Provide a real, observable, session-scoped AI execution path that can be enabled deliberately, while keeping Mock as the default and never claiming simulated work is real.
 
 ## P0 — Safety and isolation invariants
