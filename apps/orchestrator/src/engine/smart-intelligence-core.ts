@@ -74,7 +74,7 @@ export class SmartIntelligenceCore {
     }
     const selectedAgents = [...new Set((plan?.tasks ?? [])
       .map((task) => task.assignedAgentId)
-      .filter((id): id is string => Boolean(id) && this.knowledge.has(id)))];
+      .filter((id): id is string => typeof id === 'string' && this.knowledge.has(id)))];
     const response: IntelligenceResponse = {
       requestId,
       sessionId: request.sessionId,
