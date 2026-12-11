@@ -82,17 +82,6 @@ export function useSocket() {
           handleMovementEvent(event);
         } else {
           handleEvent(event);
-          if (event.stream === 'assistant' && event.data.text) {
-            const roleMeta = AGENT_ROLE_MAP.get(event.agentId);
-            addMessage({
-              id: event.id,
-              sender: 'agent',
-              agentId: event.agentId,
-              agentName: roleMeta?.name ?? event.agentId,
-              content: event.data.text as string,
-              timestamp: event.timestamp,
-            });
-          }
         }
       }
     });
