@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
 
-const API_URL = process.env.E2E_API_URL || 'http://127.0.0.1:4000';
+const API_URL = process.env.E2E_API_URL || 'http://localhost:4000';
 const WEB_URL = process.env.E2E_WEB_URL || 'http://127.0.0.1:3000';
 const WEB_ORIGIN = new URL(WEB_URL).origin;
 const BOOTSTRAP_TOKEN = process.env.AICOMP_CREATOR_BOOTSTRAP_TOKEN;
@@ -71,8 +71,11 @@ async function main() {
     assert.ok(refreshCookie, 'Refresh cookie must be HttpOnly and scoped to /auth');
     assert.equal(refreshCookie.sameSite, 'Lax', 'Development E2E cookie must use SameSite=Lax');
     assert.equal(refreshCookie.secure, false, 'Local HTTP E2E must not set Secure');
-    const visibleCookie = await a1.page.evaluate(() => document.cookie);
+    const cookieProbe = await a1.context.newPage();
+    await cookieProbe.goto(WEB_URL + '/auth', { waitUntil: 'domcontentloaded' });
+    const visibleCookie = await cookieProbe.evaluate(() => document.cookie);
     assert.ok(!visibleCookie.includes(refreshCookie.name), 'Refresh cookie must not be readable by page JavaScript');
+    await cookieProbe.close();
 
     const oldRefreshValue = refreshCookie.value;
     const rotated = await a1.page.evaluate(async () => {
