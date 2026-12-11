@@ -240,7 +240,7 @@ export class HookReceiver {
         }
 
         // Ignore events from shutdown or already-stopped agents
-        if (this.isIgnored(agentId, resolvedName)) break;
+        if (this.isIgnored(sessionId, agentId, resolvedName)) break;
 
         if (resolvedName && AGENT_ROLE_MAP.has(resolvedName)) {
           await this.updateAgentStatus(resolvedName, AgentStatus.THINKING, sessionId);
