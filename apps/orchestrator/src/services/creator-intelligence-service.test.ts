@@ -56,6 +56,22 @@ describe('CreatorIntelligenceService', () => {
     }));
   });
 
+  it('requires clarification when explicit constraints contradict each other and supersedes inferred conflicts', async () => {
+    const db = createDatabase();
+    db.creatorConstraint.findMany.mockResolvedValue([
+      { id: 'budget-a', category: 'BUDGET', value: '100000', provenance: 'EXPLICIT', confidence: 1, active: true },
+      { id: 'budget-b', category: 'BUDGET', value: '200000', provenance: 'EXPLICIT', confidence: 1, active: true },
+      { id: 'budget-inferred', category: 'BUDGET', value: '500000', provenance: 'INFERRED', confidence: 0.4, active: true },
+    ]);
+    const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
+
+    const context = await service.buildContext('creator-a');
+
+    expect(context.clarificationRequired).toBe(true);
+    expect(context.warnings.some((warning) => warning.includes('Contradictory explicit constraints'))).toBe(true);
+    expect(context.warnings.some((warning) => warning.includes('inferred BUDGET') && warning.includes('superseded'))).toBe(true);
+  });
+
   it('rejects credential-like memory instead of persisting it', async () => {
     const db = createDatabase();
     const service = new CreatorIntelligenceService(db as unknown as PrismaClient);
