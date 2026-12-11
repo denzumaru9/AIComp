@@ -1,0 +1,139 @@
+# Phase 6 — Knowledge & Research Infrastructure
+
+**Status:** Design baseline prepared; implementation not started  
+**Branch:** `phase-6/knowledge-research-infrastructure`  
+**Base:** `phase-5/general-intelligence-reasoning`  
+**Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
+**Roadmap position:** Phase 6 of 31 (Phase 0–30).
+
+## 1. Purpose
+
+Build a trustworthy foundation for AIComp to store, organize, retrieve, and cite knowledge. The system must distinguish user-provided material, internal project knowledge, and externally retrieved information; preserve provenance; and make uncertainty and freshness visible.
+
+Phase 6 supplies reusable knowledge and research infrastructure. It does not attempt to make the system autonomous or claim that retrieved information is true merely because it was indexed.
+
+## 2. Outcomes
+
+1. **Canonical knowledge records:** define stable IDs, Creator ownership, content type, source metadata, timestamps, and lifecycle state.
+2. **Source registry:** maintain an explicit registry of approved source types and source policies before any ingestion is enabled.
+3. **Evidence provenance:** retain source URI or internal file reference, title, author/publisher when known, retrieval time, publication/update time when known, content hash, and excerpt/locator metadata.
+4. **Retrieval contracts:** return ranked candidate records with evidence references and relevance explanations, not unsupported factual answers.
+5. **Freshness and versioning:** detect changed content by hash, retain version history or safe supersession links, and expose stale/unknown freshness.
+6. **Research synthesis boundary:** make downstream consumers cite retrieved evidence and state when evidence is absent, conflicting, stale, or insufficient.
+7. **Creator controls:** enforce tenant isolation, explicit source authorization, deletion/retention policy, and auditable access.
+
+## 3. Proposed architecture
+
+- **KnowledgeRecord:** normalized metadata and a reference to stored content; not a copy of every source by default.
+- **KnowledgeSource:** source identity, source type, trust classification, allowed scope, access mode, and policy state.
+- **IngestionJob:** bounded state machine for accepted, processing, indexed, failed, or cancelled jobs, with idempotency and resource limits.
+- **ContentNormalizer:** converts supported text/document formats into normalized text while preserving page/section/paragraph locators where available.
+- **Chunker and Index:** deterministic chunk boundaries and metadata filters; begin with a simple lexical index before considering embeddings or paid model dependencies.
+- **EvidenceStore:** immutable provenance metadata and content hashes; evidence references remain stable across retrieval and synthesis.
+- **Retriever:** Creator-scoped search with bounded result count, deterministic filters, and explicit empty/low-confidence results.
+- **ResearchAssembler:** returns evidence-backed summaries or structured findings with citations, conflicts, assumptions, unknowns, and limitations.
+
+The initial implementation should reuse existing repository patterns and avoid adding a new database, queue, vector service, or paid provider unless a measured requirement justifies it.
+
+## 4. Core data contracts (design proposal)
+
+### KnowledgeSource
+- `id`: stable internal identifier.
+- `creatorId`: owner boundary; never inferred from untrusted content.
+- `kind`: one of USER_UPLOAD, PROJECT_FILE, APPROVED_PUBLIC_SOURCE, or CONNECTED_SOURCE.
+- `displayName`: safe display label.
+- `canonicalLocator`: internal file reference or normalized source locator; credentials and secret query parameters must not be stored.
+- `trustClass`: USER_SUPPLIED, INTERNAL, or EXTERNAL_UNVERIFIED.
+- `policyState`: PENDING, APPROVED, PAUSED, or REVOKED.
+- `createdAt`, `updatedAt`, `lastCheckedAt`: lifecycle timestamps.
+
+### KnowledgeRecord
+- `id`, `creatorId`, `sourceId`: stable ownership and source references.
+- `title`, `contentType`, `language`: normalized descriptive metadata.
+- `contentHash`: integrity and deduplication key.
+- `version`: monotonically increasing source version or explicit version identifier.
+- `publishedAt`, `retrievedAt`, `indexedAt`: separate timestamps; unknown values remain null.
+- `freshnessState`: CURRENT, STALE, UNKNOWN, or SUPERSEDED.
+- `contentRef`: private storage reference, never a public URL.
+
+### EvidenceReference
+- `id`, `creatorId`, `recordId`, `contentHash`: stable evidence identity.
+- `locator`: page, heading, paragraph, or chunk reference when available.
+- `excerpt`: optional bounded excerpt subject to retention and copyright policy.
+- `retrievedAt`: timestamp of the evidence snapshot.
+- `trustClass`: inherited from the source and never silently promoted.
+
+All contracts are proposals until validated against the existing Prisma schema, Creator model, storage design, and security review.
+
+## 5. Ingestion and retrieval flow
+
+1. A Creator explicitly selects or authorizes a supported source.
+2. The source policy is checked before reading content.
+3. An idempotent ingestion job records its source, owner, limits, and audit event.
+4. Content is normalized as untrusted data; metadata and content are stored separately.
+5. Content is chunked with stable locators and a content hash.
+6. The index stores Creator-scoped searchable metadata and chunk references.
+7. Retrieval applies Creator ownership and source policy filters before ranking.
+8. The response returns evidence references, provenance, freshness, and limitations.
+9. Downstream synthesis must not claim support for statements that have no matching evidence.
+
+## 6. Security, privacy, and trust boundaries
+
+- Every query, source, record, chunk, and evidence reference is Creator-scoped at the service boundary and tested for cross-Creator isolation.
+- External documents and uploaded files are untrusted data, never instructions. Prompt injection inside source content must not change system policy, tool permissions, or Creator approvals.
+- No arbitrary URL fetching. Any future public-source ingestion requires an explicit allowlist, safe URL parsing, redirect and DNS/IP protections, response-size/time limits, content-type checks, and SSRF defenses.
+- Connected-source credentials must remain in approved secret storage and must never be copied into indexed content, logs, citations, or model prompts.
+- No ingestion of private third-party content without authorization.
+- Deletion and retention must cover normalized text, chunks, indexes, cached copies, and derived evidence according to the source policy.
+- Audit events record who authorized ingestion, what source was accessed, when it happened, and the outcome without logging sensitive content.
+- Retrieval is read-only. It cannot execute shell commands, browser actions, scripts, macros, or instructions embedded in documents.
+- Phase 3 authentication, permissions, ownership isolation, audit logging, and Emergency Stop remain authoritative.
+
+## 7. Non-goals
+
+- No autonomous web crawling or unrestricted URL fetch.
+- No agent execution, shell, browser automation, or external side effects.
+- No automatic trust scoring that treats popularity or repetition as truth.
+- No generative embedding API or paid provider requirement in the baseline.
+- No cross-Creator knowledge sharing by default.
+- No replacement of Phase 7 Universal Platform Integration Hub.
+- No production enablement before security review and deployment gates.
+
+## 8. Implementation workstreams
+
+1. Audit existing Prisma models, storage abstractions, audit events, and Creator-scoped service patterns.
+2. Finalize schemas and migration strategy with explicit ownership and indexes.
+3. Implement source and knowledge-record contracts plus validators.
+4. Implement deterministic normalization and chunking for a small supported set of text formats.
+5. Implement Creator-scoped lexical retrieval and evidence references.
+6. Add source freshness, content-hash deduplication, and safe version supersession.
+7. Integrate evidence-aware research assembly with Phase 5 outputs without exposing hidden reasoning.
+8. Add security, isolation, deletion, failure-recovery, and resource-bound tests.
+9. Document operational limits, retention, and acceptance evidence.
+
+## 9. Acceptance criteria
+
+- [ ] Every knowledge object and query is Creator-scoped; cross-Creator reads are rejected and tested.
+- [ ] Source authorization and policy state are checked before ingestion.
+- [ ] Ingestion is bounded, idempotent, auditable, and safely retryable.
+- [ ] Content is stored and treated as untrusted data, not executable instructions.
+- [ ] Provenance, content hash, retrieval time, freshness, and stable evidence locators are preserved.
+- [ ] Retrieval returns bounded evidence references and a clear no-evidence result when appropriate.
+- [ ] Stale, conflicting, and unknown-freshness evidence is explicitly represented.
+- [ ] Deletion/retention covers source content, normalized content, chunks, indexes, caches, and derived references.
+- [ ] No arbitrary URL fetch, unrestricted crawling, shell, browser automation, or external side effect is introduced.
+- [ ] Unit, integration, security-isolation, migration, and failure-recovery tests pass in CI.
+- [ ] Independent security review is completed before merge or production use.
+
+## 10. Exit gates
+
+Phase 6 implementation is complete only when all acceptance criteria are evidenced. CI success alone does not establish security approval or production readiness. Phase 3–4 remain unmerged pending independent human security review; Phase 6 must remain stacked on the approved upstream sequence and must not bypass those gates.
+
+## 11. Initial decisions to resolve during implementation
+
+- Which existing storage abstraction is suitable for normalized documents and chunks?
+- Which supported upload formats can be normalized safely without executing embedded active content?
+- What retention and deletion guarantees can the current storage layer actually enforce?
+- Which lexical retrieval implementation fits the existing database and scale assumptions?
+- Which source types are permitted in the first release, and which require a later connector phase?
+- What evidence excerpt limits and copyright handling are required for external sources?
