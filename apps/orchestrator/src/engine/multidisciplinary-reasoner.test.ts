@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { KnowledgeRegistry } from './knowledge-registry.js';
+import { MultidisciplinaryReasoner, isKnownSpecialistAssessment } from './multidisciplinary-reasoner.js';
+
+describe('MultidisciplinaryReasoner', () => {
+  const knowledge = new KnowledgeRegistry();
+  const reasoner = new MultidisciplinaryReasoner(knowledge);
+
+  it('identifies multiple relevant perspectives for a cross-disciplinary request', () => {
+    const result = reasoner.analyze('Bangun aplikasi bisnis dengan autentikasi, deployment, dan pengujian kualitas.');
+    expect(result.perspectives.filter((item) => item.relevant).map((item) => item.perspective)).toEqual([
+      'PRODUCT', 'ENGINEERING', 'SECURITY', 'OPERATIONS', 'QUALITY',
+    ]);
+    expect(result.selectedSpecialists).toContain('security-engineer');
+    expect(result.selectedSpecialists).toContain('technical-architect');
+    expect(result.selectedSpecialists.length).toBeLessThanOrEqual(4);
+    expect(isKnownSpecialistAssessment(result, knowledge.list())).toBe(true);
+  });
+
+  it('is deterministic for the same input', () => {
+    expect(reasoner.analyze('Audit API dan database')).toEqual(reasoner.analyze('Audit API dan database'));
+  });
+
+  it('respects specialist limits and keeps only covered perspective assignments', () => {
+    const result = reasoner.analyze('Aplikasi bisnis dengan keamanan dan testing', { maxSpecialists: 1 });
+    expect(result.selectedSpecialists).toHaveLength(1);
+    expect(result.perspectives.every((item) =>
+      item.specialistIds.every((id) => result.selectedSpecialists.includes(id)),
+    )).toBe(true);
+  });
+
+  it('returns explicit unknowns and no evidence references for empty input', () => {
+    const result = reasoner.analyze('   ');
+    expect(result.selectedSpecialists).toEqual([]);
+    expect(result.evidenceRefs).toEqual([]);
+    expect(result.unknowns).toContain('Permintaan kosong; tujuan dan konteks belum diketahui.');
+  });
+
+  it('does not claim that selected specialists performed work or verified results', () => {
+    const result = reasoner.analyze('Buat website dan lakukan audit keamanan');
+    expect(result.limitations).toContain('Spesialis yang terpilih belum menjalankan tugas atau memverifikasi hasil.');
+    expect(result.mode).toBe('DETERMINISTIC_HEURISTIC');
+  });
+});
