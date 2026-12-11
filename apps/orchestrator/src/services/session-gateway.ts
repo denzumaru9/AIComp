@@ -335,10 +335,6 @@ export class SessionGateway {
     const results = await Promise.allSettled(sessions.map((session) => this.stopSession(session.sessionId)));
     const failed = results.filter((result) => result.status === 'rejected');
     if (failed.length) throw new Error(`Emergency stop completed with ${failed.length} session shutdown failure(s)`);
-  }\n
-  async stopCreatorSessions(creatorId: string): Promise<void> {
-    const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });
-    for (const session of sessions) await this.stopSession(session.sessionId);
   }
 
   async stopAll(): Promise<void> {
