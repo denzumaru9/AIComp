@@ -152,7 +152,7 @@ export function decryptTotpSecret(encrypted: string, keyMaterial: string): strin
 }
 
 export function verifyTotpCode(secret: string, code: string, nowMs = Date.now(), lastAcceptedStep = -1): number | null {
-  if (!/^\\d{6}$/.test(code)) return null;
+  if (!/^\d{6}$/.test(code)) return null;
   let key: Buffer;
   try { key = decodeBase32(secret); } catch { return null; }
   const currentStep = Math.floor(nowMs / 30_000);
