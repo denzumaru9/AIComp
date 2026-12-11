@@ -89,14 +89,34 @@ export class ProviderCapabilityRegistry {
     if (!result.success) {
       return { success: false, issues: result.error.issues.map((issue) => issue.message).slice(0, 20) };
     }
-    let bytes: number;
-    try {
-      bytes = Buffer.byteLength(JSON.stringify(result.data), 'utf8');
-    } catch {
+    let serialized: string | undefined;
+    try { serialized = JSON.stringify(result.data); } catch {
       return { success: false, issues: ['Input is not JSON serializable'] };
     }
+    if (typeof serialized !== 'string') return { success: false, issues: ['Input is not JSON serializable'] };
+    const bytes = Buffer.byteLength(serialized, 'utf8');
     if (bytes > capability.maxInputBytes) {
       return { success: false, issues: ['Input exceeds capability byte limit'] };
+    }
+    return { success: true, data: result.data };
+  }
+
+  validateOutput(capabilityId: string, output: unknown):
+    | { success: true; data: unknown }
+    | { success: false; issues: string[] } {
+    const capability = this.capabilities.get(capabilityId);
+    if (!capability) return { success: false, issues: ['Unknown capability'] };
+    const result = capability.outputSchema.safeParse(output);
+    if (!result.success) {
+      return { success: false, issues: result.error.issues.map((issue) => issue.message).slice(0, 20) };
+    }
+    let serialized: string | undefined;
+    try { serialized = JSON.stringify(result.data); } catch {
+      return { success: false, issues: ['Output is not JSON serializable'] };
+    }
+    if (typeof serialized !== 'string') return { success: false, issues: ['Output is not JSON serializable'] };
+    if (Buffer.byteLength(serialized, 'utf8') > capability.maxOutputBytes) {
+      return { success: false, issues: ['Output exceeds capability byte limit'] };
     }
     return { success: true, data: result.data };
   }
