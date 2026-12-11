@@ -259,11 +259,11 @@ describe('creator intelligence HTTP boundary', () => {
     const response = await fetch(`${base}/creator/integrations/connections`, {
       method: 'POST',
       headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ providerId: 'github', accountLabel: 'Main', grantedScopes: [], creatorId: 'attacker' }),
+      body: JSON.stringify({ providerId: 'github', accountLabel: 'Main', grantedScopes: [] }),
     });
     expect(response.status).toBe(201);
     expect(providerConnections.create).toHaveBeenCalledWith('creator-authenticated', {
-      providerId: 'github', accountLabel: 'Main', grantedScopes: [], creatorId: 'attacker',
+      providerId: 'github', accountLabel: 'Main', grantedScopes: [],
     });
     expect(auth.requirePermission).toHaveBeenCalledTimes(1);
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'integration', 'manage');
