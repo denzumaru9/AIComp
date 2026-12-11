@@ -130,16 +130,34 @@ describe.skipIf(!databaseUrlAvailable)('KnowledgeService PostgreSQL integration'
       content: 'This source will be paused before another version is submitted.',
       sourceKey,
     }, `integration-policy-first-${randomUUID()}`);
-    await db.knowledgeSource.updateMany({
-      where: { id: first.source.id, creatorId: creatorA },
-      data: { policyState: 'PAUSED' },
-    });
+    await service.updateSourcePolicy(creatorA, first.source.id, 'PAUSED');
 
     await expect(service.createTextRecord(creatorA, {
       title: 'Policy test update',
       content: 'This update must not enter a paused source.',
       sourceKey,
     }, `integration-policy-second-${randomUUID()}`)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('deletes a source and cascades to records, chunks, evidence, and ingestion jobs', async () => {
+    const created = await service.createTextRecord(creatorA, {
+      title: 'Source deletion',
+      content: 'A source deletion removes all dependent normalized knowledge and evidence.',
+      sourceKey: `delete-source-${randomUUID()}`,
+    }, `integration-source-delete-${randomUUID()}`);
+    await service.search(creatorA, 'normalized knowledge evidence');
+
+    expect(await db.knowledgeChunk.count({ where: { recordId: created.record.id, creatorId: creatorA } })).toBeGreaterThan(0);
+    expect(await db.evidenceReference.count({ where: { recordId: created.record.id, creatorId: creatorA } })).toBeGreaterThan(0);
+    expect(await db.knowledgeIngestionJob.count({ where: { sourceId: created.source.id, creatorId: creatorA } })).toBe(1);
+
+    await service.deleteSource(creatorA, created.source.id);
+
+    expect(await db.knowledgeSource.count({ where: { id: created.source.id, creatorId: creatorA } })).toBe(0);
+    expect(await db.knowledgeRecord.count({ where: { sourceId: created.source.id, creatorId: creatorA } })).toBe(0);
+    expect(await db.knowledgeChunk.count({ where: { recordId: created.record.id, creatorId: creatorA } })).toBe(0);
+    expect(await db.evidenceReference.count({ where: { recordId: created.record.id, creatorId: creatorA } })).toBe(0);
+    expect(await db.knowledgeIngestionJob.count({ where: { sourceId: created.source.id, creatorId: creatorA } })).toBe(0);
   });
 
   it('does not allow one Creator to delete another Creator record', async () => {
