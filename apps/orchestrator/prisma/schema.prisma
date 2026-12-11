@@ -582,6 +582,20 @@ model ProviderInvocationApproval {
 }
 
 
+enum OpportunityReviewStatus {
+  PENDING
+  REVIEWED
+  NEEDS_MORE_EVIDENCE
+  REJECTED
+}
+
+enum OpportunityEvidenceQuality {
+  UNASSESSED
+  WEAK
+  MODERATE
+  STRONG
+}
+
 model OpportunityRecord {
   id                 String   @id @default(cuid())
   creatorId          String
@@ -598,6 +612,9 @@ model OpportunityRecord {
   confidence         String
   components         Json?
   limitations        String[]
+  reviewStatus       OpportunityReviewStatus @default(PENDING)
+  reviewNote         String?  @db.Text
+  reviewedAt         DateTime?
   evidenceReferences OpportunityEvidenceReference[]
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -616,6 +633,8 @@ model OpportunityEvidenceReference {
   creator             Creator            @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   opportunity         OpportunityRecord  @relation(fields: [opportunityId, creatorId], references: [id, creatorId], onDelete: Cascade)
   evidenceReference   EvidenceReference  @relation(fields: [evidenceReferenceId, creatorId], references: [id, creatorId], onDelete: Cascade)
+  qualityLabel        OpportunityEvidenceQuality @default(UNASSESSED)
+  qualityNote         String? @db.Text
   createdAt           DateTime           @default(now())
 
   @@unique([opportunityId, evidenceReferenceId])
