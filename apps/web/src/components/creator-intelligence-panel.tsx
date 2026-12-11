@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { API_URL, getAccessToken } from '@/lib/auth-client';
 
 type Tab = 'profile' | 'goals' | 'constraints' | 'preferences' | 'memories' | 'context';
@@ -72,7 +73,7 @@ export function CreatorIntelligencePanel() {
     finally { setLoading(false); }
   };
 
-  const saveProfile = (event: React.FormEvent) => {
+  const saveProfile = (event: FormEvent) => {
     event.preventDefault();
     void run(() => api('/creator/profile', 'PUT', profile), 'Profil kreator disimpan.');
   };
