@@ -25,6 +25,7 @@ export interface ResearchEvidenceCandidate {
 export interface ResearchAssembly {
   mode: 'DETERMINISTIC_EVIDENCE_ASSEMBLY';
   status: 'EVIDENCE_AVAILABLE' | 'NO_EVIDENCE';
+  conflictAssessment: 'NOT_ASSESSED';
   assessment: MultidisciplinaryAssessment;
   evidence: ResearchEvidenceCandidate[];
   evidenceRefs: string[];
@@ -101,6 +102,7 @@ export class KnowledgeResearchAssembler {
     return {
       mode: 'DETERMINISTIC_EVIDENCE_ASSEMBLY',
       status: evidence.length > 0 ? 'EVIDENCE_AVAILABLE' : 'NO_EVIDENCE',
+      conflictAssessment: 'NOT_ASSESSED',
       assessment,
       evidence,
       evidenceRefs: evidence.map((item) => item.evidenceReference.id),
