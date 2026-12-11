@@ -52,6 +52,35 @@ describe('OpportunityService', () => {
     await expect(service.list('creator-a', 1000)).rejects.toBeInstanceOf(AuthError);
   });
 
+  it('compares only requested opportunities owned by the authenticated Creator and ranks deterministically', async () => {
+    const db = database();
+    db.opportunityRecord.findMany.mockResolvedValue([
+      { id: 'record-low', score: 42, capturedAt: new Date('2026-12-10T00:00:00Z') },
+      { id: 'record-high', score: 88, capturedAt: new Date('2026-12-09T00:00:00Z') },
+    ]);
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    const result = await service.compare('creator-a', ['record-low', 'record-high']);
+    expect(result.map((record: { id: string }) => record.id)).toEqual(['record-high', 'record-low']);
+    expect(db.opportunityRecord.findMany).toHaveBeenCalledWith({
+      where: { creatorId: 'creator-a', id: { in: ['record-low', 'record-high'] } },
+      take: 10,
+    });
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ creatorId: 'creator-a', action: 'opportunity.compare' }),
+    }));
+  });
+
+  it('rejects incomplete, oversized, or duplicate comparisons and hides cross-Creator records', async () => {
+    const db = database();
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.compare('creator-a', ['only-one'])).rejects.toMatchObject({ statusCode: 400 });
+    await expect(service.compare('creator-a', ['a', 'a'])).rejects.toMatchObject({ statusCode: 400 });
+    await expect(service.compare('creator-a', Array.from({ length: 11 }, (_, i) => String(i)))).rejects.toMatchObject({ statusCode: 400 });
+    db.opportunityRecord.findMany.mockResolvedValue([{ id: 'owned-by-a' }]);
+    await expect(service.compare('creator-a', ['owned-by-a', 'owned-by-b'])).rejects.toMatchObject({ statusCode: 404 });
+    expect(db.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
   it('does not reveal a record owned by another creator', async () => {
     const db = database();
     const service = new OpportunityService(db as unknown as PrismaClient);
