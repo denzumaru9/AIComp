@@ -71,12 +71,13 @@ export class CreatorIntelligenceService {
     creatorId: string,
     action: string,
     operation: (tx: Prisma.TransactionClient) => Promise<T>,
-    recordId?: string,
+    recordId?: string | ((result: T) => string | undefined),
   ): Promise<T> {
     return this.db.$transaction(async (tx) => {
       const result = await operation(tx);
+      const resolvedRecordId = typeof recordId === 'function' ? recordId(result) : recordId;
       await tx.securityAuditLog.create({
-        data: { creatorId, action, outcome: 'success', ...(recordId ? { metadata: { recordId } } : {}) },
+        data: { creatorId, action, outcome: 'success', ...(resolvedRecordId ? { metadata: { recordId: resolvedRecordId } } : {}) },
       });
       return result;
     });
@@ -136,7 +137,7 @@ export class CreatorIntelligenceService {
       successCriteria: body.successCriteria === undefined ? Prisma.JsonNull : json(body.successCriteria, 'successCriteria'),
       progressNote: text(body.progressNote, 'progressNote', 2000),
       sortOrder: typeof body.sortOrder === 'number' && Number.isInteger(body.sortOrder) ? Math.max(-10000, Math.min(10000, body.sortOrder)) : 0,
-    } }), undefined);
+    } }), (goal) => goal.id);
   }
 
   async updateGoal(creatorId: string, id: string, input: unknown) {
@@ -191,7 +192,7 @@ export class CreatorIntelligenceService {
       provenance: source,
       confidence: confidence(body.confidence, source),
       active: body.active === undefined ? true : (() => { if (typeof body.active !== 'boolean') throw new AuthError('active must be boolean', 400); return body.active; })(),
-    } }));
+    } }), (record) => record.id);
   }
 
   async updateConstraint(creatorId: string, id: string, input: unknown) {
@@ -238,7 +239,7 @@ export class CreatorIntelligenceService {
       where: { creatorId_key: { creatorId, key } },
       create: { creatorId, key, value: json(body.value, 'value'), provenance: source, confidence: confidence(body.confidence, source), pinned: body.pinned === true },
       update: { value: json(body.value, 'value'), provenance: source, confidence: confidence(body.confidence, source), ...(typeof body.pinned === 'boolean' ? { pinned: body.pinned } : {}) },
-    }));
+    }), (record) => record.id);
   }
 
   async deletePreference(creatorId: string, id: string) {
@@ -265,7 +266,7 @@ export class CreatorIntelligenceService {
       confidence: confidence(body.confidence, source),
       pinned: body.pinned === true,
       expiresAt: date(body.expiresAt, 'expiresAt'),
-    } }));
+    } }), (record) => record.id);
   }
 
   async updateMemory(creatorId: string, id: string, input: unknown) {
