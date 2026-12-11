@@ -5,9 +5,14 @@ import {
   scrypt as scryptCallback,
   timingSafeEqual,
 } from 'node:crypto';
-import { promisify } from 'node:util';
-
-const scrypt = promisify(scryptCallback);
+function deriveKey(password: string, salt: Buffer, keyLength: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scryptCallback(password, salt, keyLength, SCRYPT_OPTIONS, (error, derived) => {
+      if (error) reject(error);
+      else resolve(derived as Buffer);
+    });
+  });
+}
 const PASSWORD_KEY_LENGTH = 64;
 const SCRYPT_OPTIONS = { N: 16_384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 
@@ -17,7 +22,7 @@ function safeEqual(left: Buffer, right: Buffer): boolean {
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const derived = (await scrypt(password, salt, PASSWORD_KEY_LENGTH, SCRYPT_OPTIONS)) as Buffer;
+  const derived = await deriveKey(password, salt, PASSWORD_KEY_LENGTH);
   return `scrypt$${SCRYPT_OPTIONS.N}$${SCRYPT_OPTIONS.r}$${SCRYPT_OPTIONS.p}$${salt.toString('base64url')}$${derived.toString('base64url')}`;
 }
 
@@ -31,7 +36,7 @@ export async function verifyPassword(password: string, encoded: string): Promise
   try {
     const salt = Buffer.from(saltText, 'base64url');
     const expected = Buffer.from(hashText, 'base64url');
-    const actual = (await scrypt(password, salt, expected.length, SCRYPT_OPTIONS)) as Buffer;
+    const actual = await deriveKey(password, salt, expected.length);
     return safeEqual(actual, expected);
   } catch {
     return false;
