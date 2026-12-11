@@ -201,7 +201,8 @@ describe('KnowledgeService Creator boundaries', () => {
   it('searches only within the authenticated Creator and records evidence references', async () => {
     const db = database();
     db.$queryRaw.mockResolvedValue([{
-      id: 'chunk-a', recordId: 'record-a', title: 'Notes', locator: 'text:0',
+      id: 'chunk-a', recordId: 'record-a', title: 'Notes', sourceId: 'source-a',
+      version: 2, freshnessState: 'CURRENT', retrievedAt: new Date('2026-12-11T00:00:00.000Z'), locator: 'text:0',
       content: 'Evidence about the requested topic.', contentHash: 'hash-a',
       trustClass: 'USER_SUPPLIED', rank: 0.5,
     }]);
@@ -213,6 +214,7 @@ describe('KnowledgeService Creator boundaries', () => {
     expect(queryTemplate).toContain('creator-a');
     expect(queryTemplate).toContain('requested topic');
     expect(result.results).toHaveLength(1);
+    expect(result.results[0]).toMatchObject({ sourceId: 'source-a', version: 2, freshnessState: 'CURRENT' });
     expect(result.results[0]!.evidenceReference).toMatchObject({
       id: 'evidence-1', recordId: 'record-a', locator: 'text:0',
     });
