@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { assertWebSocketAccessToken } from './config.js';
 
-describe('WebSocket access token configuration', () => {
-  it('requires an access token in production', () => {
-    expect(() => assertWebSocketAccessToken({ NODE_ENV: 'production' }))
-      .toThrow('AICOMP_ACCESS_TOKEN is required when NODE_ENV=production');
+describe('Creator authentication configuration', () => {
+  it('requires a stable signing secret of at least 32 characters', () => {
+    expect(() => assertWebSocketAccessToken({})).toThrow('AICOMP_AUTH_SECRET');
+    expect(() => assertWebSocketAccessToken({ AICOMP_AUTH_SECRET: 'short' })).toThrow('AICOMP_AUTH_SECRET');
   });
 
-  it('accepts a configured production token', () => {
+  it('accepts a valid auth secret in development and production', () => {
     expect(() => assertWebSocketAccessToken({
       NODE_ENV: 'production',
-      AICOMP_ACCESS_TOKEN: 'test-token-with-sufficient-length',
+      AICOMP_AUTH_SECRET: 'test-auth-secret-with-at-least-32-characters',
     })).not.toThrow();
-  });
-
-  it('allows an unset token in local development', () => {
-    expect(() => assertWebSocketAccessToken({ NODE_ENV: 'development' })).not.toThrow();
+    expect(() => assertWebSocketAccessToken({
+      NODE_ENV: 'development',
+      AICOMP_AUTH_SECRET: 'test-auth-secret-with-at-least-32-characters',
+    })).not.toThrow();
   });
 });
