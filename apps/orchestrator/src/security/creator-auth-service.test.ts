@@ -29,7 +29,7 @@ function makeDb() {
     },
     creatorPermission: { findUnique: vi.fn(async (): Promise<{ granted: boolean } | null> => ({ granted: true })), upsert: vi.fn().mockResolvedValue({}) },
     creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
-    creatorRecoveryCode: { findFirst: vi.fn().mockResolvedValue(null), updateMany: vi.fn().mockResolvedValue({ count: 1 }), deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    creatorRecoveryCode: { findFirst: vi.fn().mockResolvedValue(null), updateMany: vi.fn().mockResolvedValue({ count: 1 }), deleteMany: vi.fn().mockResolvedValue({ count: 0 }), createMany: vi.fn().mockResolvedValue({ count: 10 }) },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
   return { db, tx, creator };
@@ -46,6 +46,8 @@ describe('CreatorAuthService', () => {
     });
     expect(result.creator.email).toBe('creator@example.com');
     expect(result.accessToken).toBeTruthy();
+    expect(result.recoveryCodes).toHaveLength(10);
+    expect(tx.creatorRecoveryCode.createMany).toHaveBeenCalled();
     expect(tx.creator.create).toHaveBeenCalled();
     expect(tx.creatorPermission.createMany).toHaveBeenCalled();
     expect(await service.authenticate(result.accessToken)).toEqual({
