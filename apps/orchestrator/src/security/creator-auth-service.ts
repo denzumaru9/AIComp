@@ -115,10 +115,11 @@ export class CreatorAuthService {
     if (!existing || existing.revokedAt || existing.expiresAt <= new Date() || existing.creator.disabledAt) {
       throw new AuthError('Refresh session has expired. Please sign in again.');
     }
-    await this.db.creatorAuthSession.update({
-      where: { id: existing.id },
+    const rotation = await this.db.creatorAuthSession.updateMany({
+      where: { id: existing.id, revokedAt: null, expiresAt: { gt: new Date() } },
       data: { revokedAt: new Date(), lastUsedAt: new Date() },
     });
+    if (rotation.count !== 1) throw new AuthError('Refresh session has already been used. Please sign in again.');
     await this.db.securityAuditLog.create({
       data: { creatorId: existing.creatorId, action: 'creator.session.refresh', outcome: 'success' },
     });
