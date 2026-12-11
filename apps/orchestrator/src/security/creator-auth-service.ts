@@ -53,8 +53,14 @@ export class CreatorAuthService {
   constructor(
     private readonly db: PrismaClient,
     private readonly secret: string,
+    private readonly allowPublicRegistration = false,
   ) {
     if (secret.length < 32) throw new Error('AICOMP_AUTH_SECRET must contain at least 32 characters');
+  }
+
+  async isRegistrationOpen(): Promise<boolean> {
+    if (this.allowPublicRegistration) return true;
+    return (await this.db.creator.count()) === 0;
   }
 
   async register(input: { email: string; displayName: string; password: string }): Promise<AuthTokens> {
@@ -75,6 +81,10 @@ export class CreatorAuthService {
     const passwordHash = await hashPassword(input.password);
     try {
       const registration = await this.db.$transaction(async (tx) => {
+        const existingCreatorCount = await tx.creator.count();
+        if (existingCreatorCount > 0 && !this.allowPublicRegistration) {
+          throw new AuthError('Creator registration is closed after the first owner account is created', 403);
+        }
         const created = await tx.creator.create({
           data: { email, displayName, passwordHash },
           select: { id: true, email: true, displayName: true, createdAt: true },
@@ -95,7 +105,7 @@ export class CreatorAuthService {
           data: { creatorId: created.id, action: 'creator.register', outcome: 'success' },
         });
         return { creator: created, recoveryCodes };
-      });
+      }, { isolationLevel: 'Serializable' });
       return { ...await this.issueSession(registration.creator), recoveryCodes: registration.recoveryCodes };
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
