@@ -101,8 +101,8 @@ export class SessionGateway {
     private idleTimeoutMs: number = 30 * 60 * 1000,
   ) {}
 
-  async createSession(projectName: string, initialPrompt: string, targetAgent?: string): Promise<string> {
-    return this.openSession(projectName, initialPrompt, undefined, targetAgent);
+  async createSession(projectName: string, initialPrompt: string, targetAgent?: string, creatorId?: string): Promise<string> {
+    return this.openSession(projectName, initialPrompt, undefined, targetAgent, creatorId);
   }
 
   private async openSession(
@@ -110,6 +110,7 @@ export class SessionGateway {
     initialPrompt: string,
     resumeSessionId?: string,
     targetAgent?: string,
+    creatorId?: string,
   ): Promise<string> {
     let conversationId: string | null = null;
     let conversationReady = false;
@@ -272,9 +273,9 @@ export class SessionGateway {
     return conversation?.messages ?? [];
   }
 
-  async listSessions(): Promise<Array<{ sessionId: string; projectName: string; status: string }>> {
+  async listSessions(creatorId?: string): Promise<Array<{ sessionId: string; projectName: string; status: string }>> {
     const dbSessions = await this.db.session.findMany({
-      where: { status: { not: 'STOPPED' } },
+      where: { status: { not: 'STOPPED' }, ...(creatorId ? { creatorId } : {}) },
       orderBy: { lastActive: 'desc' },
     });
     return dbSessions.map((session) => ({
@@ -288,8 +289,8 @@ export class SessionGateway {
     return this.sessions.has(sessionId);
   }
 
-  async hasStoredSession(sessionId: string): Promise<boolean> {
-    const session = await this.db.session.findUnique({ where: { sessionId }, select: { status: true } });
+  async hasStoredSession(sessionId: string, creatorId?: string): Promise<boolean> {
+    const session = await this.db.session.findFirst({ where: { sessionId, ...(creatorId ? { creatorId } : {}) }, select: { status: true } });
     return Boolean(session && session.status !== 'STOPPED');
   }
 
@@ -329,7 +330,18 @@ export class SessionGateway {
     }
   }
 
-  async stopCreatorSessions(creatorId: string): Promise<void> {\n    const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });\n    for (const session of sessions) {\n      await this.stopSession(session.sessionId);\n    }\n  }\n\n  async stopAll(): Promise<void> {
+  async stopCreatorSessions(creatorId: string): Promise<void> {
+    const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });
+    for (const session of sessions) {
+      await this.stopSession(session.sessionId);
+    }
+  }\n
+  async stopCreatorSessions(creatorId: string): Promise<void> {
+    const sessions = await this.db.session.findMany({ where: { creatorId, status: { not: 'STOPPED' } }, select: { sessionId: true } });
+    for (const session of sessions) await this.stopSession(session.sessionId);
+  }
+
+  async stopAll(): Promise<void> {
     for (const timer of this.idleTimers.values()) clearTimeout(timer);
     this.idleTimers.clear();
     const sessionIds = [...this.sessions.keys()];
