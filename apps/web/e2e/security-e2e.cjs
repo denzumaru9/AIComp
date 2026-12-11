@@ -66,7 +66,7 @@ async function main() {
   try {
     const a1 = await loginInBrowser(browser, creatorA.email, creatorA.creator.displayName);
     contexts.push(a1.context);
-    const cookies = await a1.context.cookies(API_URL);
+    const cookies = await a1.context.cookies(); // Include Path=/auth cookies; cookies(API_URL) filters against the URL path `/`.
     const refreshCookie = cookies.find((cookie) => cookie.path === '/auth' && cookie.httpOnly);
     assert.ok(refreshCookie, 'Refresh cookie must be HttpOnly and scoped to /auth');
     assert.equal(refreshCookie.sameSite, 'Lax', 'Development E2E cookie must use SameSite=Lax');
