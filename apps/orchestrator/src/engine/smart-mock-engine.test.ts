@@ -104,5 +104,9 @@ describe('SmartMock Engine components', () => {
     await engine.execute('Buat desain UI', 'context-two', async (event) => { if (event.data.text) second.push(event.data.text); });
     expect(first.join(' ')).toContain('Konteks sesi: 0');
     expect(second.join(' ')).toContain('Konteks sesi: 0');
+    const followUp: string[] = [];
+    await engine.execute('Audit database', 'context-follow-up', async () => undefined);
+    await engine.execute('lanjutkan', 'context-follow-up', async (event) => { if (event.data.text) followUp.push(event.data.text); });
+    expect(followUp.join(' ')).toContain('Kategori: database');
   });
 });

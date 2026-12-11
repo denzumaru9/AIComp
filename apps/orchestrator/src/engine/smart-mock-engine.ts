@@ -40,8 +40,12 @@ export class SmartMockEngine {
     targetAgent?: string,
   ): Promise<MockExecutionSummary> {
     const runId = generateRunId();
-    const intent = this.parser.parse(prompt);
+    const parsedIntent = this.parser.parse(prompt);
     const priorContext = this.context.get(sessionId);
+    const isFollowUp = /^(lanjut|lanjutkan|teruskan|perbaiki itu|kembangkan itu|bagaimana dengan itu|buat lebih baik|continue|go on|improve it)\\b/i.test(parsedIntent.normalized);
+    const intent = isFollowUp && parsedIntent.category === 'general' && priorContext.lastCategory
+      ? { ...parsedIntent, category: priorContext.lastCategory }
+      : parsedIntent;
     const routing = this.router.route(intent, targetAgent);
     const plan = this.planner.create(intent, routing);
     const validation = this.rules.validate(plan);
