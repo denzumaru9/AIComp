@@ -6,6 +6,7 @@ import { ReasoningEngine } from './reasoning-engine.js';
 import { AdaptivePlanner, DEFAULT_INTELLIGENCE_BUDGET } from './adaptive-planner.js';
 import { KnowledgeRegistry } from './knowledge-registry.js';
 import { MultidisciplinaryReasoner } from './multidisciplinary-reasoner.js';
+import { validateMultidisciplinaryAssessment } from './multidisciplinary-reasoner.js';
 import type { MultidisciplinaryAssessment } from './multidisciplinary-reasoner.js';
 
 export interface IntelligenceRequest {
@@ -81,6 +82,8 @@ export class SmartIntelligenceCore {
     const multidisciplinaryAssessment = this.multidisciplinaryReasoner.analyze(request.input, {
       maxSpecialists: Math.min(4, budget.maxConcurrentAgents + 1),
     });
+    validationIssues.push(...validateMultidisciplinaryAssessment(multidisciplinaryAssessment, this.knowledge.list())
+      .map((issue) => `multidisciplinaryAssessment: ${issue}`));
     const selectedAgents = [...new Set((plan?.tasks ?? [])
       .map((task) => task.assignedAgentId)
       .filter((id): id is string => typeof id === 'string' && this.knowledge.has(id)))];
