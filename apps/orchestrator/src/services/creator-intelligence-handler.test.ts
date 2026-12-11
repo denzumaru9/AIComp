@@ -305,4 +305,46 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'integration', 'manage');
   });
 
+
+  it('revokes a provider connection through DELETE with integration manage permission', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const providerConnections = { revoke: vi.fn().mockResolvedValue({ id: 'connection-a', status: 'REVOKED' }) };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, providerConnections);
+    const response = await fetch(`${base}/creator/integrations/connections/connection-a`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ connection: { id: 'connection-a', status: 'REVOKED' } });
+    expect(providerConnections.revoke).toHaveBeenCalledWith('creator-a', 'connection-a');
+    expect(auth.requirePermission).toHaveBeenCalledTimes(1);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'integration', 'manage');
+  });
+
+  it('rejects unsupported or extra provider lifecycle fields before calling the service', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const providerConnections = { transition: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, providerConnections);
+    const unsupported = await fetch(`${base}/creator/integrations/connections/connection-a`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'revoked' }),
+    });
+    expect(unsupported.status).toBe(400);
+
+    const extraField = await fetch(`${base}/creator/integrations/connections/connection-a`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'paused', providerId: 'attacker-controlled' }),
+    });
+    expect(extraField.status).toBe(400);
+    expect(providerConnections.transition).not.toHaveBeenCalled();
+  });
+
 });
