@@ -167,7 +167,7 @@ export function CreatorIntelligencePanel() {
     {tab === 'context' && <div className="mt-4 space-y-3">
       <button type="button" className={button} disabled={loading} onClick={() => void run(async () => setContext((await api('/creator/context')).context), 'Snapshot konteks diperbarui.')}>Bangun snapshot konteks</button>
       <p className="text-xs text-white/45">Snapshot hanya berisi konteks kreator yang terbatas dan tidak memberikan izin eksekusi.</p>
-      {context && <pre className="max-h-96 overflow-auto rounded-xl border border-white/10 bg-black/30 p-3 text-xs text-cyan-100">{JSON.stringify(context, null, 2)}</pre>}
+      {context !== null && <pre className="max-h-96 overflow-auto rounded-xl border border-white/10 bg-black/30 p-3 text-xs text-cyan-100">{JSON.stringify(context, null, 2)}</pre>}
     </div>}
   </section>;
 }
