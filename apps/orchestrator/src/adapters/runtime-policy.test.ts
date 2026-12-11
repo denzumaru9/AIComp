@@ -45,7 +45,7 @@ describe('provider workspace policy', () => {
 
 describe('provider process startup', () => {
   it('resolves when a session ID becomes available', async () => {
-    const proc = new EventEmitter() as ChildProcess;
+    const proc = new EventEmitter() as unknown as ChildProcess;
     let sessionId = '';
     const startup = waitForProviderSessionInitialization(proc, () => sessionId, 500);
     sessionId = 'session-ready';
@@ -55,21 +55,21 @@ describe('provider process startup', () => {
   });
 
   it('rejects when the process exits before session initialization', async () => {
-    const proc = new EventEmitter() as ChildProcess;
+    const proc = new EventEmitter() as unknown as ChildProcess;
     const startup = waitForProviderSessionInitialization(proc, () => '', 500);
     proc.emit('close', 1, null);
     await expect(startup).rejects.toThrow('exited before session initialization');
   });
 
   it('rejects immediately on a process startup error', async () => {
-    const proc = new EventEmitter() as ChildProcess;
+    const proc = new EventEmitter() as unknown as ChildProcess;
     const startup = waitForProviderSessionInitialization(proc, () => '', 500);
     proc.emit('error', new Error('spawn ENOENT'));
     await expect(startup).rejects.toThrow('spawn ENOENT');
   });
 
   it('times out if the provider never announces a session', async () => {
-    const proc = new EventEmitter() as ChildProcess;
+    const proc = new EventEmitter() as unknown as ChildProcess;
     await expect(waitForProviderSessionInitialization(proc, () => '', 20))
       .rejects.toThrow('did not initialize a session');
   });
