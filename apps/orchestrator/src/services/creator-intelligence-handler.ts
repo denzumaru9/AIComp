@@ -171,14 +171,14 @@ export function createCreatorIntelligenceHandler(
         send(res, 200, { sources: await knowledge.listSources(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
         return true;
       }
-      const knowledgeSourcePolicy = path.match(/^\\/creator\\/knowledge\\/sources\\/([^/]+)\\/policy$/);
+      const knowledgeSourcePolicy = path.match(/^\/creator\/knowledge\/sources\/([^/]+)\/policy$/);
       if (knowledgeSourcePolicy && method === 'PATCH') {
         if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
         const body = await readBody(req);
         send(res, 200, { source: await knowledge.updateSourcePolicy(identity.creatorId, decodeURIComponent(knowledgeSourcePolicy[1]!), body.policyState) });
         return true;
       }
-      const knowledgeSource = path.match(/^\\/creator\\/knowledge\\/sources\\/([^/]+)$/);
+      const knowledgeSource = path.match(/^\/creator\/knowledge\/sources\/([^/]+)$/);
       if (knowledgeSource && method === 'DELETE') {
         if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
         await knowledge.deleteSource(identity.creatorId, decodeURIComponent(knowledgeSource[1]!));
