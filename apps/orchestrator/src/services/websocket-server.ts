@@ -20,7 +20,7 @@ export class WebSocketServer {
   ) {
     this.io = new SocketServer(httpServer, {
       cors: {
-        origin: ['http://localhost:3000', 'http://localhost:3001', /^https:\/\/.*\.app\.github\.dev$/],
+        origin: ['http://localhost:3000', 'http://localhost:3001', /^https:\/\/.*\.app\.github\.dev$/, ...(process.env.AICOMP_WEB_ORIGIN ? [process.env.AICOMP_WEB_ORIGIN] : [])],
         methods: ['GET', 'POST'],
       },
       maxHttpBufferSize: 1024 * 1024,
