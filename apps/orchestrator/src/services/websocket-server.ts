@@ -129,7 +129,6 @@ export class WebSocketServer {
             const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 500);
             socket.emit('event:history', history.filter((event) => event.sessionKey === sessionId));
           socket.emit('session:history', { sessionId, messages: await this.sessionGateway.getSessionMessages(sessionId) });
-            socket.emit('session:history', { sessionId, messages: await this.sessionGateway.getSessionMessages(sessionId) });
           }
         } catch (err) {
           console.error('[WS] Error routing message:', err);
@@ -153,6 +152,7 @@ export class WebSocketServer {
           socket.emit('session:created', { sessionId, projectName: data.projectName });
           const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 500);
           socket.emit('event:history', history.filter((event) => event.sessionKey === sessionId));
+          socket.emit('session:history', { sessionId, messages: await this.sessionGateway.getSessionMessages(sessionId) });
         } catch (err) {
           console.error('[WS] Error creating session:', err);
           socket.emit('chat:error', { message: 'Failed to create session' });
