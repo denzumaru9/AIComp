@@ -77,7 +77,9 @@ export class SmartMockEngine {
         `Kategori: ${intent.category}\n` +
         `Tujuan terdeteksi: ${intelligence.intent.goals.length}\n` +
         `Konteks sesi: ${intelligence.contextSummary.recentTurnCount} instruksi sebelumnya.\n` +
-      `Spesialis terpilih: ${intelligence.selectedAgents.join(', ') || 'belum ada'}.\n\n` +
+      `Spesialis terpilih: ${intelligence.selectedAgents.join(', ') || 'belum ada'}.\n` +
+        `Perspektif multidisiplin: ${intelligence.multidisciplinaryAssessment.perspectives.filter((item) => item.relevant).map((item) => item.perspective).join(', ') || 'belum terdeteksi'}.\n` +
+        `Blind spot: ${intelligence.multidisciplinaryAssessment.blindSpots.join(', ') || 'tidak terdeteksi oleh aturan saat ini'}.\n\n` +
         `Alasan: ${intelligence.decision.rationale.join(' ')}\n\n` +
         `Mode ini memakai aturan deterministik; tidak ada model AI eksternal atau tool yang dijalankan.`,
     });
@@ -113,6 +115,7 @@ export class SmartMockEngine {
         decisionDisposition: intelligence.decision.disposition,
         decisionSummary: intelligence.decision.summary,
         intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+        multidisciplinaryAssessment: intelligence.multidisciplinaryAssessment,
       };
     }
 
@@ -139,6 +142,7 @@ export class SmartMockEngine {
         decisionDisposition: intelligence.decision.disposition,
         decisionSummary: intelligence.decision.summary,
         intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+        multidisciplinaryAssessment: intelligence.multidisciplinaryAssessment,
       };
     }
 
