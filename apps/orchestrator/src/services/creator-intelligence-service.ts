@@ -37,6 +37,11 @@ function json(value: unknown, field: string, maxBytes = 12000): Prisma.InputJson
   scan(value);
   return JSON.parse(serialized) as Prisma.InputJsonValue;
 }
+function onlyAllowedFields(body: JsonObject, allowed: readonly string[], resource: string): void {
+  for (const key of Object.keys(body)) {
+    if (!allowed.includes(key)) throw new AuthError(`Unknown ${resource} field: ${key}`, 400);
+  }
+}
 function provenance(value: unknown): 'EXPLICIT' | 'INFERRED' {
   if (value === undefined || value === 'EXPLICIT') return 'EXPLICIT';
   if (value === 'INFERRED') return 'INFERRED';
@@ -185,6 +190,7 @@ export class CreatorIntelligenceService {
 
   async updateConstraint(creatorId: string, id: string, input: unknown) {
     const body = object(input);
+    onlyAllowedFields(body, ['category', 'value', 'active', 'provenance', 'confidence'], 'constraint');
     const data: Prisma.CreatorConstraintUpdateManyMutationInput = {};
     if ('category' in body) data.category = text(body.category, 'category', 64, true)!;
     if ('value' in body) data.value = json(body.value, 'value');
@@ -192,7 +198,6 @@ export class CreatorIntelligenceService {
       if (typeof body.active !== 'boolean') throw new AuthError('active must be boolean', 400);
       data.active = body.active;
     }
-    if ('confidence' in body && !('provenance' in body)) throw new AuthError('provenance is required when changing confidence', 400);
     if ('confidence' in body && !('provenance' in body)) throw new AuthError('provenance is required when changing confidence', 400);
     if ('provenance' in body || 'confidence' in body) {
       const source = provenance(body.provenance);
@@ -217,6 +222,7 @@ export class CreatorIntelligenceService {
 
   async upsertPreference(creatorId: string, input: unknown) {
     const body = object(input);
+    onlyAllowedFields(body, ['key', 'value', 'provenance', 'confidence', 'pinned'], 'preference');
     const key = text(body.key, 'key', 80, true)!;
     if (SECRET_KEY.test(key)) throw new AuthError('Credential-like preferences cannot be stored', 400);
     const source = provenance(body.provenance);
@@ -259,6 +265,7 @@ export class CreatorIntelligenceService {
 
   async updateMemory(creatorId: string, id: string, input: unknown) {
     const body = object(input);
+    onlyAllowedFields(body, ['category', 'content', 'pinned', 'expiresAt', 'provenance', 'confidence'], 'memory');
     const data: Prisma.CreatorMemoryUpdateManyMutationInput = {};
     if ('category' in body) data.category = text(body.category, 'category', 64, true)!;
     if ('content' in body) {
