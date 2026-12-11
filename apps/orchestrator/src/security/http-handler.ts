@@ -114,6 +114,7 @@ export function createCreatorAuthHandler(_db: PrismaClient, auth: CreatorAuthSer
               email,
               displayName: typeof body.displayName === 'string' ? body.displayName : '',
               password: typeof body.password === 'string' ? body.password : '',
+              bootstrapToken: typeof body.bootstrapToken === 'string' ? body.bootstrapToken : undefined,
             })
           : await auth.login(email, typeof body.password === 'string' ? body.password : '');
         if ('mfaRequired' in result) {
