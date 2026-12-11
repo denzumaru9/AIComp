@@ -20,6 +20,18 @@ describe('canonical invocation request hashing', () => {
     expect(first).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it('uses locale-independent ordering for mixed-case and Unicode keys', () => {
+    const first = createInvocationRequestHash({
+      ...base,
+      input: { 'ä-key': 1, Z: 2, a: 3, 'Ω-key': 4 },
+    });
+    const second = createInvocationRequestHash({
+      ...base,
+      input: { 'Ω-key': 4, a: 3, Z: 2, 'ä-key': 1 },
+    });
+    expect(first).toBe(second);
+  });
+
   it('binds the digest to Creator, connection, provider, capability, and input', () => {
     const original = createInvocationRequestHash(base);
     expect(createInvocationRequestHash({ ...base, creatorId: 'creator-b' })).not.toBe(original);
