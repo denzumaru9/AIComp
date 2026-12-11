@@ -179,9 +179,43 @@ export class OpportunityService {
   }
 
   async get(creatorId: string, id: string) {
-    const record = await this.db.opportunityRecord.findFirst({ where: { id, creatorId } });
+    const record = await this.db.opportunityRecord.findFirst({
+      where: { id, creatorId },
+      include: {
+        evidenceReferences: {
+          include: {
+            evidenceReference: {
+              select: {
+                id: true,
+                recordId: true,
+                locator: true,
+                contentHash: true,
+                trustClass: true,
+                retrievedAt: true,
+                record: {
+                  select: {
+                    freshnessState: true,
+                    retrievedAt: true,
+                    version: true,
+                    source: { select: { policyState: true, lastCheckedAt: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
     if (!record) throw new AuthError('Opportunity not found', 404);
-    return record;
+    return {
+      ...record,
+      evidenceReferences: record.evidenceReferences.map((link) => ({
+        ...link,
+        evidenceStatus: link.evidenceReference.record.source.policyState === 'APPROVED'
+          ? link.evidenceReference.record.freshnessState
+          : 'SOURCE_NOT_APPROVED',
+      })),
+    };
   }
 
   async delete(creatorId: string, id: string) {
