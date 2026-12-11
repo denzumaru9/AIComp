@@ -166,6 +166,25 @@ export function createCreatorIntelligenceHandler(
         send(res, 200, await knowledge.search(identity.creatorId, url.searchParams.get('q'), url.searchParams.get('limit') ?? undefined));
         return true;
       }
+      if (path === '/creator/knowledge/sources' && method === 'GET') {
+        if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
+        send(res, 200, { sources: await knowledge.listSources(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
+        return true;
+      }
+      const knowledgeSourcePolicy = path.match(/^\\/creator\\/knowledge\\/sources\\/([^/]+)\\/policy$/);
+      if (knowledgeSourcePolicy && method === 'PATCH') {
+        if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
+        const body = await readBody(req);
+        send(res, 200, { source: await knowledge.updateSourcePolicy(identity.creatorId, decodeURIComponent(knowledgeSourcePolicy[1]!), body.policyState) });
+        return true;
+      }
+      const knowledgeSource = path.match(/^\\/creator\\/knowledge\\/sources\\/([^/]+)$/);
+      if (knowledgeSource && method === 'DELETE') {
+        if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
+        await knowledge.deleteSource(identity.creatorId, decodeURIComponent(knowledgeSource[1]!));
+        send(res, 200, { ok: true });
+        return true;
+      }
       const knowledgeRecord = path.match(/^\/creator\/knowledge\/records\/([^/]+)$/);
       if (knowledgeRecord && method === 'DELETE') {
         if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
