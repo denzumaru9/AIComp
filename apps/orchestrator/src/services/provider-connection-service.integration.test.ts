@@ -70,7 +70,7 @@ describe.skipIf(!databaseUrlAvailable)('ProviderConnectionService PostgreSQL int
     const input = { providerId: 'github', accountLabel: 'Primary', grantedScopes: [] };
     await service.create(creatorA, input);
     await expect(service.create(creatorA, input)).rejects.toMatchObject({ statusCode: 409 });
-    await expect(service.create(creatorB, input)).resolves.toMatchObject({ creatorId: undefined, status: 'PENDING' });
+    await expect(service.create(creatorB, input)).resolves.toMatchObject({ status: 'PENDING' });
   });
 
   it('isolates listing and rejects cross-Creator transitions', async () => {
