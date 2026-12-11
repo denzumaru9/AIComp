@@ -124,6 +124,42 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
   });
 
+  it('assembles Creator-scoped evidence with the Phase 5 deterministic assessment', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const knowledge = {
+      search: vi.fn().mockResolvedValue({
+        query: 'API security',
+        results: [{
+          title: 'Security notes',
+          sourceId: 'source-a',
+          version: 1,
+          freshnessState: 'CURRENT',
+          retrievedAt: new Date('2026-12-11T00:00:00.000Z'),
+          excerpt: 'A bounded security evidence excerpt.',
+          locator: 'text:0',
+          trustClass: 'USER_SUPPLIED',
+          rank: 0.9,
+          evidenceReference: { id: 'evidence-a', recordId: 'record-a', contentHash: 'hash-a', locator: 'text:0' },
+        }],
+      }),
+    };
+    const base = await start(auth, {} as CreatorIntelligenceService, knowledge);
+    const response = await fetch(`${base}/creator/knowledge/research?q=API%20security`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.mode).toBe('DETERMINISTIC_EVIDENCE_ASSEMBLY');
+    expect(body.status).toBe('EVIDENCE_AVAILABLE');
+    expect(body.evidenceRefs).toEqual(['evidence-a']);
+    expect(body.assessment.mode).toBe('DETERMINISTIC_HEURISTIC');
+    expect(knowledge.search).toHaveBeenCalledWith('creator-authenticated', 'API security', undefined);
+  });
+
   it('exposes Creator-scoped knowledge source listing, policy updates, and deletion', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
