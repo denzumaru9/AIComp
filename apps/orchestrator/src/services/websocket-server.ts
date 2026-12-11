@@ -147,7 +147,7 @@ export class WebSocketServer {
             }
             await socket.join(`session:${data.sessionId}`);
             socket.to(`session:${data.sessionId}`).emit('chat:user-message', data);
-            await this.sessionGateway.sendMessage(data.sessionId, data.content, data.targetAgent);
+            await this.sessionGateway.sendMessage(data.sessionId, data.content, data.targetAgent, creatorId);
           } else {
             const projectName = data.projectName ?? 'default';
             const sessionId = await this.sessionGateway.createSession(projectName, data.content, data.targetAgent, creatorId);
