@@ -130,7 +130,60 @@ describe('OpportunityService', () => {
     const db = database();
     const service = new OpportunityService(db as unknown as PrismaClient);
     await expect(service.get('creator-a', 'record-owned-by-b')).rejects.toMatchObject({ statusCode: 404 });
-    expect(db.opportunityRecord.findFirst).toHaveBeenCalledWith({ where: { id: 'record-owned-by-b', creatorId: 'creator-a' } });
+    expect(db.opportunityRecord.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'record-owned-by-b', creatorId: 'creator-a' },
+    }));
+  });
+
+  it('exposes persisted evidence freshness and source policy without changing assessment data', async () => {
+    const db = database();
+    const record = {
+      id: 'record-a', creatorId: 'creator-a', score: 75, confidence: 'MEDIUM',
+      evidenceReferences: [{
+        id: 'link-a', qualityLabel: 'STRONG', qualityNote: 'Reviewed',
+        evidenceReference: {
+          id: 'evidence-a', recordId: 'knowledge-a', locator: 'text:0',
+          contentHash: 'hash-a', trustClass: 'USER_SUPPLIED',
+          retrievedAt: new Date('2026-12-10T00:00:00Z'),
+          record: {
+            freshnessState: 'STALE', retrievedAt: new Date('2026-12-10T00:00:00Z'),
+            version: 2, source: { policyState: 'APPROVED', lastCheckedAt: null },
+          },
+        },
+      }],
+    };
+    db.opportunityRecord.findFirst.mockResolvedValue(record);
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    const result = await service.get('creator-a', 'record-a');
+    expect(result.evidenceReferences[0]).toMatchObject({
+      qualityLabel: 'STRONG', evidenceStatus: 'STALE',
+      evidenceReference: { record: { freshnessState: 'STALE', source: { policyState: 'APPROVED' } } },
+    });
+    expect(result.score).toBe(75);
+    expect(result.confidence).toBe('MEDIUM');
+    expect(db.opportunityRecord.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'record-a', creatorId: 'creator-a' },
+      include: expect.objectContaining({ evidenceReferences: expect.any(Object) }),
+    }));
+  });
+
+  it('marks evidence unavailable when its source is no longer approved', async () => {
+    const db = database();
+    db.opportunityRecord.findFirst.mockResolvedValue({
+      id: 'record-a', creatorId: 'creator-a', score: 75,
+      evidenceReferences: [{
+        id: 'link-a',
+        evidenceReference: {
+          record: {
+            freshnessState: 'CURRENT',
+            source: { policyState: 'REVOKED', lastCheckedAt: null },
+          },
+        },
+      }],
+    });
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    const result = await service.get('creator-a', 'record-a');
+    expect(result.evidenceReferences[0].evidenceStatus).toBe('SOURCE_NOT_APPROVED');
   });
 
   it('requires an owned record before deletion and audits successful deletion', async () => {
