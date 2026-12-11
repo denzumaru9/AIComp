@@ -5,6 +5,8 @@ type JsonObject = Record<string, unknown>;
 const PRIORITY_ORDER: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 const SECRET_KEY = /(password|token|secret|credential|recovery|private.?key|api.?key|card.?number|cvv)/i;
 const SECRET_TEXT = /\b(password|access token|refresh token|recovery code|api key|private key|secret key)\b/i;
+const SECRET_VALUE = /\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/;
+function containsCredentialText(value: string): boolean { return SECRET_TEXT.test(value) || SECRET_VALUE.test(value); }
 
 function object(value: unknown): JsonObject {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AuthError('Request body must be a JSON object', 400);
