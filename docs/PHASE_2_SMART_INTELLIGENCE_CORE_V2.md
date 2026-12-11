@@ -43,3 +43,10 @@ See `docs/SMART_INTELLIGENCE_CORE_V2.md` for the technical architecture and impl
 
 - Historical Phase 2 CI: [run 48744280314](https://github.com/denzumaru9/AIComp/actions/runs/48744280314), head `340ff7d33a742170bc0ebf7a4ddef135742a80ad`; all workflow steps completed successfully. The PR verification record reports 44 tests across 8 test files.
 - The current Phase 2 branch CI is being re-run after the audit fixes; do not treat the historical run as verification of later commits.
+
+## Audit findings and remediation (2026-12-12)
+
+- **Fixed:** `AdaptivePlanner` previously reserved one work-package slot for a QA package even when the plan was too small to create that QA package. With a budget of two, two detected goals could be silently reduced to one. The planner now allocates the full configured capacity to goals and adds QA only when an unused slot remains.
+- **Regression test added:** a two-goal request with `maxWorkPackages: 2` must preserve both goals, omit the extra QA package, and pass plan validation.
+- **Fixed:** CI push/PR branch filters now include `phase-**`, so direct pushes and stacked pull requests for phase branches are covered as well as `main` and `audit/**`.
+- **Current verification:** run [48841396523](https://github.com/denzumaru9/AIComp/actions/runs/48841396523) is running against head `9e17f113fa052f28e87f431dcd715c1063bb4e3f`. Its result is pending; this document does not claim the new changes passed.
