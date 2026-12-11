@@ -6,6 +6,7 @@ import { CreatorIntelligenceService } from './creator-intelligence-service.js';
 import { KnowledgeService } from './knowledge-service.js';
 import { KnowledgeResearchAssembler } from './knowledge-research-assembler.js';
 import { ProviderConnectionService } from './provider-connection-service.js';
+import { OpportunityService } from './opportunity-service.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -41,6 +42,7 @@ export function createCreatorIntelligenceHandler(
   intelligence: CreatorIntelligenceService,
   knowledge?: KnowledgeService,
   providerConnections?: ProviderConnectionService,
+  opportunities?: OpportunityService,
 ) {
   const multidisciplinaryReasoner = new MultidisciplinaryReasoner();
   const researchAssembler = new KnowledgeResearchAssembler();
@@ -73,6 +75,29 @@ export function createCreatorIntelligenceHandler(
       const isRead = method === 'GET';
       if (!path.startsWith('/creator/integrations/')) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
+      }
+
+      if (path === '/creator/opportunities' && method === 'GET') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        send(res, 200, { opportunities: await opportunities.list(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
+        return true;
+      }
+      if (path === '/creator/opportunities' && method === 'POST') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        send(res, 201, { opportunity: await opportunities.create(identity.creatorId, await readBody(req)) });
+        return true;
+      }
+      const opportunity = path.match(/^\\/creator\\/opportunities\\/([^/]+)$/);
+      if (opportunity && method === 'GET') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        send(res, 200, { opportunity: await opportunities.get(identity.creatorId, decodeURIComponent(opportunity[1]!)) });
+        return true;
+      }
+      if (opportunity && method === 'DELETE') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        await opportunities.delete(identity.creatorId, decodeURIComponent(opportunity[1]!));
+        send(res, 200, { ok: true });
+        return true;
       }
 
       if (path === '/creator/profile' && method === 'GET') {
