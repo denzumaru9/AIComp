@@ -1,13 +1,13 @@
 import type { AgentEvent } from '@aicomp/shared';
-import type { AgentEventCallback } from '../adapters/adapter.js';
 import { AGENT_ROLE_MAP, generateEventId, generateRunId } from '@aicomp/shared';
+import type { AgentEventCallback } from '../adapters/adapter.js';
 import { IntentParser } from './intent-parser.js';
 import { ContextManager } from './context-manager.js';
 import { KnowledgeRegistry } from './knowledge-registry.js';
 import { AgentRouter } from './agent-router.js';
-import { TaskPlanner } from './task-planner.js';
 import { RuleEngine } from './rule-engine.js';
 import { ResultAggregator } from './result-aggregator.js';
+import { SmartIntelligenceCore } from './smart-intelligence-core.js';
 
 export interface MockExecutionSummary {
   runId: string;
@@ -17,6 +17,10 @@ export interface MockExecutionSummary {
   intentCategory?: string;
   plan?: Array<{ id: string; assignedAgentId: string; dependsOn: string[] }>;
   warnings?: string[];
+  decisionDisposition?: string;
+  decisionSummary?: string;
+  intelligenceMode?: 'DETERMINISTIC_RULES';
+  requestId?: string;
 }
 
 export class SmartMockEngine {
@@ -24,9 +28,9 @@ export class SmartMockEngine {
   private readonly context = new ContextManager();
   private readonly knowledge = new KnowledgeRegistry();
   private readonly router = new AgentRouter(this.knowledge);
-  private readonly planner = new TaskPlanner();
   private readonly rules = new RuleEngine();
   private readonly aggregator = new ResultAggregator();
+  private readonly intelligence = new SmartIntelligenceCore();
 
   selectSpecialists(prompt: string, targetAgent?: string, limit = 4): string[] {
     const intent = this.parser.parse(prompt);
@@ -43,18 +47,15 @@ export class SmartMockEngine {
     const parsedIntent = this.parser.parse(prompt);
     const priorContext = this.context.get(sessionId);
     const isFollowUp = /^(lanjut|lanjutkan|teruskan|perbaiki itu|kembangkan itu|bagaimana dengan itu|buat lebih baik|continue|go on|improve it)\b/i.test(parsedIntent.normalized);
-    const intent: typeof parsedIntent = isFollowUp && parsedIntent.category === 'general' && priorContext.lastCategory
-      ? { ...parsedIntent, category: priorContext.lastCategory }
-      : parsedIntent;
     const previousAgents = priorContext.turns[priorContext.turns.length - 1]?.selectedAgents
       .filter((agentId) => this.knowledge.has(agentId)) ?? [];
-    const routing = isFollowUp && !targetAgent && previousAgents.length > 0
-      ? { agentIds: previousAgents.slice(0, 4), scores: {}, rationale: ['Melanjutkan spesialis dari konteks sesi sebelumnya.'] }
-      : this.router.route(intent, targetAgent);
-    const plan = this.planner.create(intent, routing);
-    const validation = this.rules.validate(plan);
-    let seq = 0;
+    const effectiveTarget = targetAgent ?? (isFollowUp ? previousAgents[0] : undefined);
+    const intelligence = this.intelligence.analyze({ input: prompt, sessionId, targetAgent: effectiveTarget });
+    const intent = isFollowUp && parsedIntent.category === 'general' && priorContext.lastCategory
+      ? { ...parsedIntent, category: priorContext.lastCategory }
+      : parsedIntent;
 
+    let seq = 0;
     const emit = async (agentId: string, stream: AgentEvent['stream'], data: AgentEvent['data']) => {
       const event: AgentEvent = {
         id: generateEventId(), agentId, runId, seq: ++seq, stream,
@@ -65,16 +66,72 @@ export class SmartMockEngine {
 
     await emit('cea', 'lifecycle', { phase: 'thinking' });
     await emit('cea', 'assistant', {
-      text: `**[SIMULASI MOCK] Analisis CEA**\n\nKategori: ${intent.category}\nTujuan: ${intent.goals.join(', ')}\nKonteks sesi: ${priorContext.turns.length} instruksi sebelumnya.\n\n${validation.allowed
-        ? `Rencana berisi ${plan.tasks.length} tugas untuk: ${routing.agentIds.join(', ')}.`
-        : `Rencana dihentikan: ${validation.reason}`}\n\nTidak ada AI eksternal atau tool yang dijalankan.`,
+      text: `**[SMART INTELLIGENCE CORE — DETERMINISTIC MODE]**\n\n` +
+        `Keputusan: ${intelligence.decision.disposition}\n` +
+        `Ringkasan: ${intelligence.decision.summary}\n` +
+        `Tujuan terdeteksi: ${intelligence.intent.goals.length}\n` +
+        `Konteks sesi: ${intelligence.contextSummary.recentTurnCount} instruksi sebelumnya.\n\n` +
+        `Alasan: ${intelligence.decision.rationale.join(' ')}\n\n` +
+        `Mode ini memakai aturan deterministik; tidak ada model AI eksternal atau tool yang dijalankan.`,
     });
 
+    if (intelligence.validationIssues.length > 0) {
+      await emit('cea', 'error', { error: `Kontrak kecerdasan tidak valid: ${intelligence.validationIssues.join('; ')}` });
+      await emit('cea', 'lifecycle', { phase: 'end' });
+      return {
+        runId, selectedAgents: [], simulatedSteps: 0,
+        disclaimer: 'Permintaan dihentikan karena kontrak intent, keputusan, atau rencana tidak valid.',
+        intentCategory: intent.category, plan: [], warnings: intelligence.validationIssues,
+        decisionDisposition: intelligence.decision.disposition,
+        decisionSummary: intelligence.decision.summary,
+        intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+      };
+    }
+
+    if (intelligence.decision.disposition !== 'PLAN' || !intelligence.plan) {
+      const clarification = intelligence.decision.disposition === 'CLARIFY'
+        ? intelligence.intent.ambiguities.map((item) => item.question).join(' ')
+        : '';
+      await emit('cea', 'assistant', {
+        text: `**${intelligence.decision.disposition === 'CLARIFY' ? 'Perlu klarifikasi' : 'Respons CEA'}**\n\n` +
+          `${intelligence.decision.summary}\n${clarification}\n\n` +
+          `Belum ada tugas yang dijalankan atau disimulasikan.`,
+      });
+      await emit('cea', 'lifecycle', { phase: 'end' });
+      return {
+        runId, selectedAgents: [], simulatedSteps: 0,
+        disclaimer: 'Tidak ada eksekusi. Keputusan CEA: ' + intelligence.decision.disposition,
+        intentCategory: intent.category, plan: [], warnings: intelligence.decision.unknowns,
+        decisionDisposition: intelligence.decision.disposition,
+        decisionSummary: intelligence.decision.summary,
+        intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+      };
+    }
+
+    const plannedTasks = intelligence.plan.tasks.map((workPackage) => ({
+      id: workPackage.id,
+      title: workPackage.objective,
+      description: `${workPackage.deliverable} Input: ${workPackage.inputRefs.join(', ')}. Kapabilitas: ${workPackage.requiredCapabilities.join(', ')}.`,
+      assignedAgentId: workPackage.assignedAgentId ?? 'product-manager',
+      dependsOn: [...workPackage.dependsOn],
+      priority: workPackage.priority === 'CRITICAL' || workPackage.priority === 'HIGH' ? 'HIGH' as const : 'MEDIUM' as const,
+      acceptanceCriteria: [...workPackage.acceptanceCriteria],
+    }));
+    const plan = { intent, tasks: plannedTasks, warnings: intelligence.decision.requiresApproval
+      ? ['Rencana memerlukan pemeriksaan izin dan persetujuan sebelum tindakan nyata.']
+      : [] };
+    const validation = this.rules.validate(plan);
     if (!validation.allowed) {
       await emit('cea', 'error', { error: validation.reason ?? 'Rencana tidak valid.' });
       await emit('cea', 'lifecycle', { phase: 'end' });
-      return { runId, selectedAgents: [], simulatedSteps: 0, disclaimer: 'Rencana ditolak oleh RuleEngine.',
-        intentCategory: intent.category, plan: [], warnings: validation.warnings };
+      return {
+        runId, selectedAgents: [], simulatedSteps: 0,
+        disclaimer: 'Rencana ditolak oleh pemeriksaan struktur SmartMock.',
+        intentCategory: intent.category, plan: [], warnings: validation.warnings,
+        decisionDisposition: intelligence.decision.disposition,
+        decisionSummary: intelligence.decision.summary,
+        intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
+      };
     }
 
     for (const task of plan.tasks) {
@@ -87,12 +144,12 @@ export class SmartMockEngine {
         topic: task.title, participants: ['cea', task.assignedAgentId],
       });
       await emit(task.assignedAgentId, 'assistant', {
-        text: `**${label} — simulasi tugas ${task.id}**\n\n${task.description}\n\nKriteria: ${task.acceptanceCriteria.join(' ')}`,
+        text: `**${label} — simulasi work package ${task.id}**\n\n${task.description}\n\nKriteria: ${task.acceptanceCriteria.join(' ')}`,
       });
       await emit(task.assignedAgentId, 'tool', { tool: 'mock.rule-evaluation', phase: 'start' });
       await emit(task.assignedAgentId, 'tool', { tool: 'mock.rule-evaluation', phase: 'end' });
       await emit(task.assignedAgentId, 'assistant', {
-        text: `Hasil simulasi: ${task.title}. Belum ada implementasi atau pemeriksaan nyata.`,
+        text: `Hasil simulasi: ${task.title}. Belum ada implementasi, model generatif, atau pemeriksaan nyata.`,
       });
       await emit(task.assignedAgentId, 'lifecycle', { phase: 'end', taskId: task.id });
       await emit('cea', 'collaboration', { phase: 'end', collaborationId, participants: ['cea', task.assignedAgentId] });
@@ -100,21 +157,29 @@ export class SmartMockEngine {
 
     const aggregated = this.aggregator.aggregate(plan.tasks, validation.warnings);
     await emit('cea', 'assistant', {
-      text: `## Laporan CEA — Simulasi\n\n- **Status:** ${aggregated.status}\n- **Kategori:** ${intent.category}\n- **Spesialis:** ${aggregated.selectedAgents.join(', ')}\n- **Tugas disimulasikan:** ${aggregated.results.length}\n- **Hasil:** ${aggregated.summary}\n- **Peringatan:** ${aggregated.warnings.join(' ') || 'Tidak ada.'}\n\n**Batasan:** ${aggregated.disclaimer}`,
+      text: `## Laporan CEA — Simulasi\n\n- **Status:** ${aggregated.status}\n- **Kategori:** ${intent.category}\n- **Spesialis:** ${aggregated.selectedAgents.join(', ')}\n- **Work package disimulasikan:** ${aggregated.results.length}\n- **Keputusan:** ${intelligence.decision.summary}\n- **Hasil:** ${aggregated.summary}\n- **Peringatan:** ${aggregated.warnings.join(' ') || 'Tidak ada.'}\n\n**Batasan:** ${aggregated.disclaimer}`,
     });
     await emit('cea', 'lifecycle', { phase: 'end' });
+
     this.context.addTurn(sessionId, {
       input: intent.original, category: intent.category,
       selectedAgents: aggregated.selectedAgents, outcome: aggregated.status, timestamp: Date.now(),
     });
+    this.intelligence.recordOutcome(sessionId, prompt, intent.category, aggregated.selectedAgents, aggregated.status);
 
     return {
       runId, selectedAgents: aggregated.selectedAgents, simulatedSteps: plan.tasks.length,
       disclaimer: aggregated.disclaimer, intentCategory: intent.category,
       plan: plan.tasks.map(({ id, assignedAgentId, dependsOn }) => ({ id, assignedAgentId, dependsOn })),
       warnings: aggregated.warnings,
+      decisionDisposition: intelligence.decision.disposition,
+      decisionSummary: intelligence.decision.summary,
+      intelligenceMode: intelligence.mode, requestId: intelligence.requestId,
     };
   }
 
-  clearSessionContext(sessionId: string): void { this.context.clear(sessionId); }
+  clearSessionContext(sessionId: string): void {
+    this.context.clear(sessionId);
+    this.intelligence.clearSession(sessionId);
+  }
 }
