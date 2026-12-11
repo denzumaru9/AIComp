@@ -206,20 +206,33 @@ export class SessionGateway {
       active.inFlight += 1;
       try {
         const conversation = await this.db.conversation.findUnique({
-        where: { sessionId },
-        select: { id: true },
-      });
-      if (conversation) {
-        await this.db.message.create({
-          data: {
-            conversationId: conversation.id,
-            senderType: 'USER',
-            content: message,
-            messageType: 'CHAT',
-          },
+          where: { sessionId },
+          select: { id: true },
         });
-      }
-      await active.handle.send(message, targetAgent);
+        if (conversation) {
+          await this.db.message.create({
+            data: {
+              conversationId: conversation.id,
+              senderType: 'USER',
+              content: message,
+              messageType: 'CHAT',
+            },
+          });
+        }
+        await active.handle.send(message, targetAgent);
+      } catch (error) {
+        // A failed send usually means the provider process is no longer usable.
+        // Release the stale handle and make the persisted session resumable.
+        this.clearIdleTimer(sessionId);
+        if (this.sessions.get(sessionId) === active) {
+          this.sessions.delete(sessionId);
+          await active.handle.close().catch(() => undefined);
+          await this.db.session.updateMany({
+            where: { sessionId, status: 'ACTIVE' },
+            data: { status: 'IDLE' },
+          });
+        }
+        throw error;
       } finally {
         active.inFlight = Math.max(0, active.inFlight - 1);
         if (active.inFlight === 0 && this.sessions.get(sessionId) === active) {
