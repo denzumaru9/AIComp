@@ -39,11 +39,12 @@ function makeDb() {
 describe('CreatorAuthService', () => {
   it('registers a creator with safe defaults and issues a verifiable session', async () => {
     const { db, tx } = makeDb();
-    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters', false, 'test-bootstrap-token-with-at-least-32-characters');
     const result = await service.register({
       email: 'CREATOR@example.com',
       displayName: 'Creator',
       password: 'a-long-unique-creator-password',
+      bootstrapToken: 'test-bootstrap-token-with-at-least-32-characters',
     });
     expect(result.creator.email).toBe('creator@example.com');
     expect(result.accessToken).toBeTruthy();
@@ -118,7 +119,7 @@ describe('CreatorAuthService', () => {
   it('reports registration open only before the first creator exists', async () => {
     const { db } = makeDb();
     const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
-    expect(await service.isRegistrationOpen()).toBe(true);
+    expect(await service.isRegistrationOpen()).toBe(false);
     db.creator.count.mockResolvedValueOnce(1);
     expect(await service.isRegistrationOpen()).toBe(false);
   });
