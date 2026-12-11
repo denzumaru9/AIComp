@@ -16,7 +16,9 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Playwright 1.57.0 does not support Chromium system dependencies on Ubuntu 26.04.
+    # Pin the browser E2E job to a supported, reproducible GitHub-hosted image.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
