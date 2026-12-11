@@ -120,6 +120,8 @@ describe.skipIf(!databaseUrlAvailable)('ProviderInvocationApprovalService Postgr
     const connection = await connectedConnection(creatorA);
     await expect(approvals.create(creatorA, connection.id, 'bad-capability', requestHash))
       .rejects.toBeInstanceOf(AuthError);
+    await expect(approvals.create(creatorA, connection.id, 'slack.repository.read', requestHash))
+      .rejects.toBeInstanceOf(AuthError);
     await expect(approvals.create(creatorA, connection.id, capabilityId, 'not-a-hash'))
       .rejects.toBeInstanceOf(AuthError);
     await expect(approvals.create(
