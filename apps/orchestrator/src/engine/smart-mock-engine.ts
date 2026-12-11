@@ -72,6 +72,7 @@ export class SmartMockEngine {
       text: `**[SMART INTELLIGENCE CORE — DETERMINISTIC MODE]**\n\n` +
         `Keputusan: ${intelligence.decision.disposition}\n` +
         `Ringkasan: ${intelligence.decision.summary}\n` +
+        `Kategori: ${intent.category}\n` +
         `Tujuan terdeteksi: ${intelligence.intent.goals.length}\n` +
         `Konteks sesi: ${intelligence.contextSummary.recentTurnCount} instruksi sebelumnya.\n` +
       `Spesialis terpilih: ${intelligence.selectedAgents.join(', ') || 'belum ada'}.\n\n` +
