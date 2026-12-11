@@ -375,14 +375,14 @@ describe('SessionGateway', () => {
       60_000,
     );
     await gateway.createSession('hung-close', 'Start');
-    const stopping = gateway.stopSession('hung-close-session');
+    const stopping = expect(gateway.stopSession('hung-close-session')).rejects.toThrow('did not close cleanly');
     await Promise.resolve();
     expect(db.session.updateMany).toHaveBeenCalledWith({
       where: { sessionId: 'hung-close-session' },
       data: { status: 'STOPPED' },
     });
     await vi.advanceTimersByTimeAsync(5_000);
-    await expect(stopping).rejects.toThrow('did not close cleanly');
+    await stopping;
     expect(gateway.hasSession('hung-close-session')).toBe(false);
     await gateway.stopAll();
   });
