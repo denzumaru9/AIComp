@@ -25,7 +25,7 @@ function makeDb() {
       findFirst: vi.fn().mockResolvedValue({ id: 'auth-session-1', creatorId: 'creator-1' }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
-    creatorPermission: { findUnique: vi.fn().mockResolvedValue({ granted: true }) },
+    creatorPermission: { findUnique: vi.fn(async (): Promise<{ granted: boolean } | null> => ({ granted: true })) },
     creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
