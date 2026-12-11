@@ -4,7 +4,7 @@ import { AuthError } from '../security/creator-auth-service.js';
 import { CreatorIntelligenceService } from './creator-intelligence-service.js';
 
 function createDatabase() {
-  return {
+  const db: any = {
     creatorProfile: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn().mockResolvedValue({ id: 'profile-1' }) },
     creatorGoal: {
       findMany: vi.fn().mockResolvedValue([
@@ -20,6 +20,8 @@ function createDatabase() {
     creatorMemory: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 1 }), findFirst: vi.fn() },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
+  db.$transaction = vi.fn(async (operation: (tx: any) => Promise<unknown>) => operation(db));
+  return db;
 }
 
 describe('CreatorIntelligenceService', () => {
@@ -55,6 +57,7 @@ describe('CreatorIntelligenceService', () => {
     expect(db.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ creatorId: 'creator-a', action: 'creator_context.goal.create', outcome: 'success' }),
     }));
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
   });
 
   it('requires clarification when explicit constraints contradict each other and supersedes inferred conflicts', async () => {
