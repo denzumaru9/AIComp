@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { AuthError } from '../security/creator-auth-service.js';
 import { assessOpportunity, type OpportunityCandidate } from '../engine/opportunity-intelligence.js';
 
