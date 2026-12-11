@@ -1,7 +1,12 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { AuthError } from '../security/creator-auth-service.js';
 import { KnowledgeService } from './knowledge-service.js';
+
+function requestHash(title: string, content: string, language: string | null = null) {
+  return createHash('sha256').update(JSON.stringify({ title, content, language }), 'utf8').digest('hex');
+}
 
 function database() {
   let evidenceSequence = 0;
@@ -90,6 +95,7 @@ describe('KnowledgeService Creator boundaries', () => {
   it('replays the same idempotent request without creating duplicate sources', async () => {
     const db = database();
     db.knowledgeIngestionJob.findUnique.mockResolvedValue({
+      requestHash: requestHash('Existing', 'same content'),
       source: { id: 'source-a', records: [{ id: 'record-a', title: 'Existing' }] },
     });
     const service = new KnowledgeService(db as unknown as PrismaClient);
@@ -104,11 +110,12 @@ describe('KnowledgeService Creator boundaries', () => {
   it('rejects reusing an idempotency key for different content', async () => {
     const db = database();
     db.knowledgeIngestionJob.findUnique.mockResolvedValue({
-      source: { id: 'source-a', records: [] },
+      requestHash: requestHash('Existing', 'same content'),
+      source: { id: 'source-a', records: [{ id: 'record-a', title: 'Existing' }] },
     });
     const service = new KnowledgeService(db as unknown as PrismaClient);
     await expect(service.createTextRecord('creator-a', {
-      title: 'Different', content: 'different content',
+      title: 'Different', content: 'same content',
     }, 'request-repeat')).rejects.toMatchObject({ statusCode: 409 });
   });
 
