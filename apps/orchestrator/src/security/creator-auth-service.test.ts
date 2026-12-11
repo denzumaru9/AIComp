@@ -118,8 +118,8 @@ describe('CreatorAuthService', () => {
 
   it('reports registration open only before the first creator exists', async () => {
     const { db } = makeDb();
-    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
-    expect(await service.isRegistrationOpen()).toBe(false);
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters', false, 'test-bootstrap-token-with-at-least-32-characters');
+    expect(await service.isRegistrationOpen()).toBe(true);
     db.creator.count.mockResolvedValueOnce(1);
     expect(await service.isRegistrationOpen()).toBe(false);
   });
