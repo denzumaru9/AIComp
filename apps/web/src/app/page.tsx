@@ -409,6 +409,6 @@ export default function HomePage() {
         <button className="rounded-lg bg-cyan-500 px-4 py-3 font-semibold text-slate-950">Aktifkan kembali JARVIS</button>
       </form>
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-    </main> : <CommandCenter />}
+    </main> : <><CommandCenter /><CreatorIntelligencePanel /></>}
   </div>;
 }
