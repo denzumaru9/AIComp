@@ -288,22 +288,22 @@ export class CreatorAuthService {
       select: { id: true },
     });
     if (!recovery) throw new AuthError('Recovery could not be completed', 403);
-    const used = await this.db.creatorRecoveryCode.updateMany({
-      where: { id: recovery.id, usedAt: null },
-      data: { usedAt: new Date() },
-    });
-    if (used.count !== 1) throw new AuthError('Recovery code has already been used', 403);
     const passwordHash = await hashPassword(newPassword);
-    await this.db.$transaction([
-      this.db.creator.update({ where: { id: creator.id }, data: { passwordHash } }),
-      this.db.creatorAuthSession.updateMany({
+    await this.db.$transaction(async (tx) => {
+      const used = await tx.creatorRecoveryCode.updateMany({
+        where: { id: recovery.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (used.count !== 1) throw new AuthError('Recovery code has already been used', 403);
+      await tx.creator.update({ where: { id: creator.id }, data: { passwordHash } });
+      await tx.creatorAuthSession.updateMany({
         where: { creatorId: creator.id, revokedAt: null },
         data: { revokedAt: new Date() },
-      }),
-      this.db.securityAuditLog.create({
+      });
+      await tx.securityAuditLog.create({
         data: { creatorId: creator.id, action: 'creator.account.recovery', outcome: 'success' },
-      }),
-    ]);
+      });
+    });
   }
 
   async refresh(refreshToken: string): Promise<AuthTokens> {
