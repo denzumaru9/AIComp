@@ -161,6 +161,7 @@ export class ClaudeAdapter implements GatewayAdapter {
     // race past the initialization wait and leave a stale process entry.
     const startup = new Promise<void>((resolve, reject) => {
       let check: ReturnType<typeof setInterval> | undefined;
+      let timeout: ReturnType<typeof setTimeout>;
       const cleanup = () => {
         if (check) clearInterval(check);
         clearTimeout(timeout);
@@ -174,7 +175,7 @@ export class ClaudeAdapter implements GatewayAdapter {
           reject(new Error(`Claude CLI exited before session initialization (code=${code ?? 'null'}, signal=${signal ?? 'none'})`));
         }
       };
-      const timeout = setTimeout(() => {
+      timeout = setTimeout(() => {
         cleanup();
         reject(new Error(`Claude CLI did not initialize a session within 10 seconds (${configId})`));
       }, 10_000);
