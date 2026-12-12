@@ -125,7 +125,7 @@ export class BackgroundTaskWorker {
     for (const task of expired) {
       const retry = task.attempts < task.maxAttempts;
       const delayMs = Math.min(60_000, 2 ** task.attempts * 1_000);
-      const transitioned = const transitioned = await this.auditedTransition(task, {
+      const transitioned = await this.auditedTransition(task, {
         status: retry ? 'RETRY_WAIT' : 'FAILED',
         nextRunAt: new Date(now.getTime() + delayMs),
         completedAt: retry ? null : now,
@@ -211,7 +211,7 @@ export class BackgroundTaskWorker {
     } catch {
       const retry = task.attempts < task.maxAttempts;
       const delayMs = Math.min(60_000, 2 ** task.attempts * 1_000);
-      await this.auditedTransition(task, {
+      const transitioned = await this.auditedTransition(task, {
         status: retry ? 'RETRY_WAIT' : 'FAILED',
         nextRunAt: new Date(now.getTime() + delayMs),
         completedAt: retry ? null : new Date(),
