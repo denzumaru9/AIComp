@@ -15,8 +15,8 @@ describe('creator intelligence HTTP boundary', () => {
     server = undefined;
   });
 
-  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any, providerConnections?: any, opportunities?: any, productBlueprints?: any, marketingDrafts?: any) {
-    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge, providerConnections, opportunities, productBlueprints, marketingDrafts);
+  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any, providerConnections?: any, opportunities?: any, productBlueprints?: any, marketingDrafts?: any, backgroundTasks?: any) {
+    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge, providerConnections, opportunities, productBlueprints, marketingDrafts, backgroundTasks);
     server = createServer((req, res) => {
       void handler(req, res).then((handled) => {
         if (!handled) { res.writeHead(404); res.end(); }
@@ -462,4 +462,42 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'read');
   });
 
+});
+
+
+describe('background task lifecycle summary HTTP boundary', () => {
+  let server: ReturnType<typeof createServer> | undefined;
+
+  afterEach(async () => {
+    if (server?.listening) await new Promise<void>((resolve, reject) => server!.close((error) => error ? reject(error) : resolve()));
+    server = undefined;
+  });
+
+  it('requires background_task read permission and returns only the authenticated Creator summary', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const summary = { total: 3, byStatus: { QUEUED: 2, SUCCEEDED: 1 }, active: 2, terminal: 1 };
+    const backgroundTasks = { summary: vi.fn().mockResolvedValue(summary) };
+    const handler = createCreatorIntelligenceHandler(
+      {} as PrismaClient, auth, {} as CreatorIntelligenceService,
+      undefined, undefined, undefined, undefined, undefined, backgroundTasks,
+    );
+    server = createServer((req, res) => {
+      void handler(req, res).then((handled) => {
+        if (!handled) { res.writeHead(404); res.end(); }
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    const response = await fetch(`${base}/creator/background-tasks/summary`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ summary });
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'background_task', 'read');
+    expect(backgroundTasks.summary).toHaveBeenCalledWith('creator-authenticated');
+  });
 });
