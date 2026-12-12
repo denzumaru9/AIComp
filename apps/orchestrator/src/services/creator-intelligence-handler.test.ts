@@ -378,6 +378,7 @@ describe('creator intelligence HTTP boundary', () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockResolvedValue(undefined),
     } as unknown as CreatorAuthService;
     const opportunities = {
       review: vi.fn().mockResolvedValue({ id: 'opp-a', reviewStatus: 'REVIEWED' }),
@@ -428,6 +429,23 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-a', 'product_service_blueprint', 'read');
     expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-a', 'creator_context', 'read');
     expect(productBlueprints.list).toHaveBeenCalledWith('creator-a', 20);
+  });
+
+  it('blocks blueprint creation when the Creator emergency stop is active', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockRejectedValue(new AuthError('Stopped', 423)),
+    } as unknown as CreatorAuthService;
+    const productBlueprints = { create: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, productBlueprints);
+    const response = await fetch(`${base}/creator/opportunities/opp-a/product-service-blueprints`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'SERVICE' }),
+    });
+    expect(response.status).toBe(423);
+    expect(productBlueprints.create).not.toHaveBeenCalled();
   });
 
 });
