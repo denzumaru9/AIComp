@@ -97,6 +97,8 @@ jobs:
         run: |
           set -euo pipefail
           pnpm --filter @aicomp/orchestrator start > /tmp/aicomp-orchestrator.log 2>&1 &
+          orchestrator_pid=$!
+          trap 'kill "$orchestrator_pid" 2>/dev/null || true; wait "$orchestrator_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
             if response="$(curl --fail --silent http://127.0.0.1:4000/health)"; then
               node -e '
@@ -112,4 +114,50 @@ jobs:
             sleep 2
           done
           cat /tmp/aicomp-orchestrator.log
+          exit 1
+
+      - name: Smoke-test complete Docker gateway runtime
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          REDIS_URL: ${{ env.REDIS_URL }}
+          AICOMP_AUTH_SECRET: ${{ env.AICOMP_AUTH_SECRET }}
+          AICOMP_HOOK_SECRET: ${{ env.AICOMP_HOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          container_id="$(docker run -d --network host \
+            -e NODE_ENV=production \
+            -e PORT=10000 \
+            -e DATABASE_URL \
+            -e REDIS_URL \
+            -e AICOMP_ADAPTER=mock \
+            -e AICOMP_AUTH_SECRET \
+            -e AICOMP_HOOK_SECRET \
+            -e AICOMP_ALLOW_PUBLIC_REGISTRATION=false \
+            -e AICOMP_ORCHESTRATOR_HOST=127.0.0.1 \
+            -e AICOMP_ORCHESTRATOR_PORT=4000 \
+            aicomp-free-prototype)"
+          cleanup() {
+            docker logs "$container_id" || true
+            docker rm -f "$container_id" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 60); do
+            if ! docker inspect -f '{{.State.Running}}' "$container_id" | grep -q true; then
+              echo "Container exited before becoming healthy."
+              exit 1
+            fi
+            if response="$(curl --fail --silent http://127.0.0.1:10000/health)"; then
+              node -e '
+                const health = JSON.parse(process.argv[1]);
+                if (health.status !== "ok" || health.adapter !== "mock") {
+                  console.error("Unexpected gateway health response:", health);
+                  process.exit(1);
+                }
+              ' "$response"
+              echo "Complete Docker + Caddy + Orchestrator gateway smoke test passed."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Gateway did not become healthy within 120 seconds."
           exit 1
