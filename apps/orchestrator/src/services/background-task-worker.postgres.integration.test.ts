@@ -269,7 +269,7 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
       await workerDb.$connect();
       const before = await workerDb.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid()::int AS pid`;
       const terminated = await db.$queryRaw<Array<{ terminated: boolean }>>`
-        SELECT pg_terminate_backend(${before[0]!.pid}) AS terminated
+        SELECT pg_terminate_backend(${before[0]!.pid}::int) AS terminated
       `;
       expect(terminated[0]?.terminated).toBe(true);
 
