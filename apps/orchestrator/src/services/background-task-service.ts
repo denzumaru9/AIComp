@@ -109,10 +109,34 @@ export class BackgroundTaskService {
   }
 
   async resume(creatorId: string, id: string) {
-    return this.transition(creatorId, id, 'background_task.resume',
-      { status: 'PAUSED', attempts: { lt: 3 } },
-      { status: 'QUEUED', nextRunAt: new Date(), errorCode: null },
-      'Task cannot be resumed; it may be terminal or out of retries');
+    return this.db.$transaction(async (tx) => {
+      const current = await tx.backgroundTask.findFirst({
+        where: { id, creatorId, status: 'PAUSED' },
+        select: { attempts: true, maxAttempts: true },
+      });
+      if (!current || current.attempts >= current.maxAttempts) {
+        throw new AuthError('Task cannot be resumed; it may be terminal or out of retries', 409);
+      }
+
+      // Compare the observed counters in the update so a concurrent resume cannot
+      // bypass the task's own retry budget.
+      const changed = await tx.backgroundTask.updateMany({
+        where: {
+          id, creatorId, status: 'PAUSED',
+          attempts: current.attempts,
+          maxAttempts: current.maxAttempts,
+        },
+        data: { status: 'QUEUED', nextRunAt: new Date(), errorCode: null },
+      });
+      if (changed.count !== 1) throw new AuthError('Task cannot be resumed; its state changed', 409);
+
+      await tx.securityAuditLog.create({
+        data: { creatorId, action: 'background_task.resume', outcome: 'success', metadata: { taskId: id } },
+      });
+      const task = await tx.backgroundTask.findFirst({ where: { id, creatorId } });
+      if (!task) throw new AuthError('Background task not found', 404);
+      return task;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async cancel(creatorId: string, id: string) {
