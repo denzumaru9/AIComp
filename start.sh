@@ -123,7 +123,7 @@ trap cleanup EXIT INT TERM
 
 if grep -Eq '^AICOMP_BACKGROUND_WORKER_ENABLED=false$' .env; then
   log "Embedded worker dinonaktifkan; menjalankan worker terpisah"
-  pnpm dev:worker &
+  pnpm --filter @aicomp/orchestrator dev:worker &
   WORKER_PID=$!
   printf '%s\\n' "$WORKER_PID" > .aicomp-worker.pid
 fi
