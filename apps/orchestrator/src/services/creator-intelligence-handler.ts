@@ -75,13 +75,15 @@ export function createCreatorIntelligenceHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const isRead = method === 'GET';
+      const isOpportunityRoute = path === '/creator/opportunities'
+        || /^\/creator\/opportunities\/[^/]+(?:\/review)?$/.test(path)
+        || path === '/creator/opportunities/compare';
       const opportunityMutation = (path === '/creator/opportunities' && method === 'POST')
         || (/^\/creator\/opportunities\/[^/]+\/review$/.test(path) && method === 'PATCH')
         || (/^\/creator\/opportunities\/[^/]+$/.test(path) && method === 'DELETE');
       const blueprintMutation = (path === '/creator/product-service-blueprints' && method === 'POST')
         || (/^\/creator\/product-service-blueprints\/[^/]+\/review$/.test(path) && method === 'PATCH')
         || (/^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path) && method === 'POST');
-      if (opportunityMutation || blueprintMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
       const isBlueprintRoute = path === '/creator/product-service-blueprints'
         || /^\/creator\/product-service-blueprints\/[^/]+(?:\/review)?$/.test(path)
         || /^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path);
@@ -92,9 +94,14 @@ export function createCreatorIntelligenceHandler(
           isRead ? 'read' : 'manage',
         );
       }
-      if (!path.startsWith('/creator/integrations/')) {
+      if (isBlueprintRoute) {
+        // Blueprint routes use their dedicated permission only.
+      } else if (isOpportunityRoute) {
+        await auth.requirePermission(identity.creatorId, 'opportunity', isRead ? 'read' : 'manage');
+      } else if (!path.startsWith('/creator/integrations/')) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
+      if (opportunityMutation || blueprintMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
 
       if (path === '/creator/product-service-blueprints' && method === 'GET') {
         if (!productBlueprints) throw new AuthError('Product blueprint service unavailable', 503);
