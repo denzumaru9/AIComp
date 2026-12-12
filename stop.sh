@@ -8,6 +8,15 @@ cd "$ROOT_DIR"
 
 PID_FILE=".aicomp-dev.pid"
 
+is_aicomp_dev_process() {
+  local pid="$1"
+  local command_line process_cwd
+  [[ -r "/proc/$pid/cmdline" && -d "/proc/$pid" ]] || return 1
+  command_line="$(tr '\\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+  process_cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+  [[ "$process_cwd" == "$ROOT_DIR" && "$command_line" == *pnpm*dev* ]]
+}
+
 signal_tree() {
   local signal="$1"
   local parent="$2"
