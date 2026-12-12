@@ -93,10 +93,11 @@ export class MarketingDraftService {
       throw new AuthError('status must be APPROVED or REJECTED', 400);
     }
     const note = body.note === undefined || body.note === null ? null : text(body.note, 'note', 2000);
+    const reviewedStatus = body.status as 'APPROVED' | 'REJECTED';
     return this.db.$transaction(async (tx) => {
       const changed = await tx.marketingDraft.updateMany({
         where: { id, creatorId, status: 'NEEDS_REVIEW' },
-        data: { status: body.status as 'APPROVED' | 'REJECTED', reviewNote: note, reviewedAt: new Date() },
+        data: { status: reviewedStatus, reviewNote: note, reviewedAt: new Date() },
       });
       if (changed.count !== 1) {
         const exists = await tx.marketingDraft.findFirst({ where: { id, creatorId }, select: { id: true } });
@@ -107,7 +108,7 @@ export class MarketingDraftService {
       if (!draft) throw new AuthError('Marketing draft not found', 404);
       await tx.securityAuditLog.create({
         data: { creatorId, action: 'marketing_draft.review', outcome: 'success',
-          metadata: { draftId: id, status: body.status } },
+          metadata: { draftId: id, status: reviewedStatus } },
       });
       return draft;
     });
