@@ -61,7 +61,7 @@ if [[ ! -d node_modules/.pnpm ]]; then
 fi
 
 log "Memvalidasi konfigurasi dan menyiapkan Prisma"
-pnpm exec prisma validate
+pnpm --filter @aicomp/orchestrator exec prisma validate
 pnpm db:generate
 pnpm db:migrate
 
