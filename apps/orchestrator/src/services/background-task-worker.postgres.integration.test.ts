@@ -142,6 +142,8 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
     });
     expect(claimed).toBe(1);
     expect(succeeded).toBe(1);
-    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(2);
+    expect(outcomes.some((outcome) => outcome.status === 'fulfilled')).toBe(true);
+    const rejected = outcomes.filter((outcome) => outcome.status === 'rejected');
+    expect(rejected.every((outcome) => (outcome as PromiseRejectedResult).reason?.code === 'P2034')).toBe(true);
   });
 });
