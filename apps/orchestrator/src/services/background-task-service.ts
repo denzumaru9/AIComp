@@ -31,15 +31,27 @@ export class BackgroundTaskService {
     }
     const existing = await this.db.backgroundTask.findFirst({ where: { creatorId, idempotencyKey } });
     if (existing) return { task: existing, replayed: true };
-    return this.db.$transaction(async (tx) => {
-      const task = await tx.backgroundTask.create({
-        data: { creatorId, type: 'SYSTEM_HEALTH_CHECK', title: body.title.trim(), payload: {} as Prisma.InputJsonValue,
-          idempotencyKey, runAt, nextRunAt: runAt, status: 'QUEUED', maxAttempts: 3 },
-      });
-      await tx.securityAuditLog.create({ data: { creatorId, action: 'background_task.create', outcome: 'success',
-        metadata: { taskId: task.id, type: task.type, runAt: task.runAt.toISOString() } } });
-      return { task, replayed: false };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const task = await tx.backgroundTask.create({
+          data: { creatorId, type: 'SYSTEM_HEALTH_CHECK', title: body.title.trim(), payload: {} as Prisma.InputJsonValue,
+            idempotencyKey, runAt, nextRunAt: runAt, status: 'QUEUED', maxAttempts: 3 },
+        });
+        await tx.securityAuditLog.create({ data: { creatorId, action: 'background_task.create', outcome: 'success',
+          metadata: { taskId: task.id, type: task.type, runAt: task.runAt.toISOString() } } });
+        return { task, replayed: false };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      // Two concurrent requests can both miss the initial lookup. If the unique
+      // Creator/idempotency constraint wins the race, return the committed task.
+      const code = error && typeof error === 'object' && 'code' in error
+        ? (error as { code?: unknown }).code : undefined;
+      if (code === 'P2002' || code === 'P2034') {
+        const raced = await this.db.backgroundTask.findFirst({ where: { creatorId, idempotencyKey } });
+        if (raced) return { task: raced, replayed: true };
+      }
+      throw error;
+    }
   }
 
   async list(creatorId: string, limit = 20) {
