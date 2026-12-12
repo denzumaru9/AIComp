@@ -116,7 +116,7 @@ export function createCreatorIntelligenceHandler(
         send(res, result.replayed ? 200 : 201, result);
         return true;
       }
-      const backgroundTaskAction = path.match(/^\\/creator\\/background-tasks\\/([^/]+)\\/(pause|resume|cancel)$/);
+      const backgroundTaskAction = path.match(/^\/creator\/background-tasks\/([^/]+)\/(pause|resume|cancel)$/);
       if (backgroundTaskAction && method === 'POST') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
         const id = decodeURIComponent(backgroundTaskAction[1]!);
@@ -127,7 +127,7 @@ export function createCreatorIntelligenceHandler(
         send(res, 200, { task });
         return true;
       }
-      const backgroundTaskItem = path.match(/^\\/creator\\/background-tasks\\/([^/]+)$/);
+      const backgroundTaskItem = path.match(/^\/creator\/background-tasks\/([^/]+)$/);
       if (backgroundTaskItem && method === 'GET') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
         send(res, 200, { task: await backgroundTasks.get(identity.creatorId, decodeURIComponent(backgroundTaskItem[1]!)) });
