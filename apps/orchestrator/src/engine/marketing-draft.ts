@@ -38,7 +38,7 @@ export interface MarketingDraft {
   assemblerVersion: '1';
 }
 
-const SENSITIVE_TARGETING = /\b(religion|religious|race|racial|ethnicity|ethnic|political|politics|sexual orientation|disability|disabled|medical condition|diagnosis|mental health|pregnan|biometric|genetic|agama|suku|ras|orientasi seksual|disabilitas|penyakit|diagnosis|kesehatan mental|kehamilan)\b/i;
+const SENSITIVE_TARGETING = /\b(religion|religious|race|racial|ethnicity|ethnic|political|politics|sex|gender|gender identity|sexual orientation|disability|disabled|medical condition|health condition|diagnosis|mental health|pregnan|biometric|genetic|agama|suku|ras|etnis|politik|jenis kelamin|identitas gender|orientasi seksual|disabilitas|cacat|kondisi medis|kondisi kesehatan|penyakit|diagnosis|kesehatan mental|hamil|kehamilan|biometrik|genetik)\b/i;
 
 function bounded(value: unknown, field: string, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
