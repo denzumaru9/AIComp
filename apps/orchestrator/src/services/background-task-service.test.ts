@@ -110,6 +110,25 @@ describe('BackgroundTaskService', () => {
     }));
   });
 
+  it('bounds list pagination and always scopes results to the authenticated Creator', async () => {
+    const findMany = vi.fn().mockResolvedValue([{ id: 'task-a', creatorId: 'creator-a' }]);
+    const service = new BackgroundTaskService({
+      backgroundTask: { findMany },
+    } as unknown as PrismaClient);
+
+    await expect(service.list('creator-a', 50)).resolves.toEqual([{ id: 'task-a', creatorId: 'creator-a' }]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { creatorId: 'creator-a' },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+
+    for (const invalidLimit of [0, -1, 51, 1.5, Number.NaN]) {
+      await expect(service.list('creator-a', invalidLimit)).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
   it('does not expose another Creator task', async () => {
     const db = { backgroundTask: { findFirst: vi.fn().mockResolvedValue(null) } };
     const service = new BackgroundTaskService(db as unknown as PrismaClient);
