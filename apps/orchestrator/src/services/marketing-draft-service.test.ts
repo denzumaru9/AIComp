@@ -124,4 +124,24 @@ describe('MarketingDraftService', () => {
     expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
   });
 
+
+  it('scopes marketing-draft list and get queries to the authenticated Creator', async () => {
+    const db = {
+      marketingDraft: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    };
+    const service = new MarketingDraftService(db as unknown as PrismaClient);
+    await expect(service.list('creator-a')).resolves.toEqual([]);
+    expect(db.marketingDraft.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { creatorId: 'creator-a' },
+    }));
+    await expect(service.get('creator-a', 'draft-owned-by-another-creator'))
+      .rejects.toMatchObject({ statusCode: 404 });
+    expect(db.marketingDraft.findFirst).toHaveBeenCalledWith({
+      where: { id: 'draft-owned-by-another-creator', creatorId: 'creator-a' },
+    });
+  });
+
 });
