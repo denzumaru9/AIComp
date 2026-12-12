@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Define a bounded, privacy-preserving operational metrics contract for the background-task runtime. This document is a design specification; it does not claim that a metrics endpoint or exporter is implemented.
+Define a bounded, privacy-preserving operational metrics contract for the background-task runtime. This document does not claim that a metrics endpoint or exporter is implemented.
 
 ## Required aggregate metrics
 
-The first metrics implementation should expose aggregate counters and gauges only:
+The runtime maintains process-local counters/histograms and now has a database-authoritative lifecycle aggregate reader:
 
 - aicomp_background_tasks_total{status,type} — task count by lifecycle status and allowlisted task type.
 - aicomp_background_tasks_active{status} — currently active task count.
@@ -14,7 +14,7 @@ The first metrics implementation should expose aggregate counters and gauges onl
 - aicomp_background_task_execution_duration_seconds{type} — bounded duration histogram for completed executions.
 - aicomp_background_task_queue_delay_seconds{type} — time between scheduled due time and claim.
 - aicomp_background_task_lease_expirations_total{type} — expired leases.
-- aicomp_background_worker_up — 1 while the worker process is running, otherwise absent/0 when scraped through a suitable external collector.
+- aicomp_background_worker_up — worker process state.
 - aicomp_background_worker_last_success_timestamp_seconds — timestamp of the most recent successful worker cycle.
 
 ## Cardinality and privacy rules
@@ -55,6 +55,8 @@ This contract is intentionally aggregate-only and is not a production observabil
 
 ## Current implementation boundary
 
-The first implementation slice now provides a no-op-safe metrics interface and a process-local in-memory collector for the allowlisted task type. It records worker up/down, last successful execution, claims, bounded queue-delay and execution-duration histograms, attempt outcomes, and lease expirations. Metric labels are finite enums; no Creator, task, or idempotency identifiers are accepted by the collector.
+The in-memory collector records worker up/down, last successful execution, claims, bounded queue-delay and execution-duration histograms, attempt outcomes, and lease expirations. These process-local counters and histograms reset when the worker restarts. The collector uses finite labels and accepts no Creator, task, or idempotency identifiers.
 
-These counters and histograms reset when the worker process restarts. They are currently internal to the worker process: no HTTP scrape endpoint or public exporter is enabled. The initial slice does not yet provide authoritative database-derived lifecycle status totals or active-task gauges. Those require a bounded aggregate query and explicit semantics for multi-worker deployments before being considered complete. The no-op default remains available, and all instrumentation calls are isolated so metric failures cannot interrupt task transitions.
+The new `DatabaseBackgroundTaskMetrics` reader uses a single Prisma `groupBy(status)` aggregate query and returns a fixed set of eight status buckets, including zero-valued buckets. It exposes only total, active, terminal, and per-status counts; it never selects or returns Creator IDs, task IDs, payloads, or idempotency keys. Because the query is global and database-backed, its counts are authoritative across worker replicas and survive worker restarts.
+
+The database reader is currently a separate internal service, not yet wired to a scrape endpoint or scheduled exporter. No HTTP metrics endpoint or public exporter is enabled. The existing Creator-facing task summary remains Creator-scoped and permission-protected; it must not be replaced by this global aggregate reader. Metrics failures must remain isolated from task lifecycle transitions.
