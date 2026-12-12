@@ -29,13 +29,14 @@ signal_tree() {
 
 stop_process_from_file() {
   local pid_file="$1"
+  local grace_seconds="$2"
   local pid
   [[ -f "$pid_file" ]] || return 0
   pid="$(cat "$pid_file")"
   if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null && is_aicomp_dev_process "$pid"; then
     printf '[stop] Menghentikan proses %s (PID %s)...\n' "$pid_file" "$pid"
     signal_tree TERM "$pid"
-    for _ in $(seq 1 10); do
+    for _ in $(seq 1 "$grace_seconds"); do
       kill -0 "$pid" 2>/dev/null || break
       sleep 1
     done
@@ -49,8 +50,9 @@ stop_process_from_file() {
   rm -f "$pid_file"
 }
 
-stop_process_from_file .aicomp-dev.pid
-stop_process_from_file .aicomp-worker.pid
+# The worker's own shutdown budget is 30 seconds; allow 35 seconds before force-kill.
+stop_process_from_file .aicomp-dev.pid 10
+stop_process_from_file .aicomp-worker.pid 35
 
 command -v docker >/dev/null 2>&1 || {
   printf '[stop] Docker tidak ditemukan; PostgreSQL dan Redis mungkin masih berjalan.\n' >&2
