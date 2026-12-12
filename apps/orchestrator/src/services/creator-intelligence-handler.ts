@@ -103,6 +103,11 @@ export function createCreatorIntelligenceHandler(
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
 
+      if (path === '/creator/background-tasks/summary' && method === 'GET') {
+        if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
+        send(res, 200, { summary: await backgroundTasks.summary(identity.creatorId) });
+        return true;
+      }
       if (path === '/creator/background-tasks' && method === 'GET') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
         send(res, 200, { tasks: await backgroundTasks.list(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
