@@ -30,6 +30,8 @@ const DEFAULT_PERMISSIONS = [
   ['integration', 'manage'],
   ['product_service_blueprint', 'read'],
   ['product_service_blueprint', 'manage'],
+  ['marketing_draft', 'read'],
+  ['marketing_draft', 'manage'],
 ] as const;
 
 export interface SafeCreator {
