@@ -213,8 +213,8 @@ describe('BackgroundTaskWorker', () => {
 
     await expect(worker.runOnce(new Date('2026-12-12T00:00:00.000Z'))).resolves.toBe(true);
 
-    expect(preflightPermission.findUnique).toHaveBeenCalledTimes(1);
-    expect(transactionPermission.findUnique).toHaveBeenCalledTimes(1);
+    expect(preflightPermission.findUnique).toHaveBeenCalledTimes(2);
+    expect(transactionPermission.findUnique).toHaveBeenCalledTimes(2);
     expect(updateMany).toHaveBeenNthCalledWith(2, expect.objectContaining({
       where: expect.objectContaining({
         id: leasedTask.id,
