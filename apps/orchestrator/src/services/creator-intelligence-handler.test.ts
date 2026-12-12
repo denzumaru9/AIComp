@@ -594,6 +594,18 @@ describe('background task HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'background_task', 'read');
   });
 
+  it('returns a client error for malformed percent-encoded task IDs', async () => {
+    const auth = authWith('read');
+    const backgroundTasks = { get: vi.fn() };
+    const base = await start(auth, backgroundTasks);
+    const response = await fetch(`${base}/creator/background-tasks/%E0%A4%A`, {
+      headers: { Authorization: 'Bearer test' },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'Invalid URL path encoding' });
+    expect(backgroundTasks.get).not.toHaveBeenCalled();
+  });
+
   it('denies task listing and mutations before invoking services when permissions are absent', async () => {
     const auth = authWith('deny');
     const backgroundTasks = { list: vi.fn(), create: vi.fn(), pause: vi.fn() };
