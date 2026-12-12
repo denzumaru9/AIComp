@@ -65,4 +65,31 @@ describe('BackgroundTaskWorker fault handling', () => {
       vi.useRealTimers();
     }
   });
+  it('keeps polling after a transient database outage and stops cleanly', async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const worker = new BackgroundTaskWorker({} as PrismaClient, 'worker-fault');
+      const runOnce = vi.spyOn(worker, 'runOnce')
+        .mockRejectedValueOnce(new Error('database temporarily unavailable'))
+        .mockResolvedValueOnce(true);
+
+      worker.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runOnce).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(runOnce).toHaveBeenCalledTimes(2);
+
+      await worker.stop();
+      expect(log).toHaveBeenCalledWith(
+        '[AIComp] Background worker iteration failed:',
+        expect.any(Error),
+      );
+    } finally {
+      log.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
 });
