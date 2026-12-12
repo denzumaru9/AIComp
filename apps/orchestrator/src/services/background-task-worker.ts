@@ -6,13 +6,15 @@ const POLL_MS = 2_000;
 export class BackgroundTaskWorker {
   private running = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private wake: (() => void) | undefined;
+  private loopPromise: Promise<void> | undefined;
 
   constructor(private readonly db: PrismaClient, private readonly workerId: string) {}
 
   start() {
     if (this.running) return;
     this.running = true;
-    void this.loop();
+    this.loopPromise = this.loop();
     console.log(`[AIComp] Background task worker started: ${this.workerId}`);
   }
 
@@ -20,6 +22,9 @@ export class BackgroundTaskWorker {
     this.running = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
+    this.wake?.();
+    await this.loopPromise;
+    this.loopPromise = undefined;
   }
 
   private async loop() {
@@ -27,7 +32,8 @@ export class BackgroundTaskWorker {
       try { await this.runOnce(); }
       catch (error) { console.error('[AIComp] Background worker iteration failed:', error); }
       if (this.running) await new Promise<void>((resolve) => {
-        this.timer = setTimeout(resolve, POLL_MS);
+        this.wake = resolve;
+        this.timer = setTimeout(() => { this.wake = undefined; resolve(); }, POLL_MS);
       });
     }
   }
