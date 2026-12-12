@@ -17,7 +17,8 @@ export class BackgroundTaskService {
     const body = object(input);
     onlyKeys(body, ['type', 'title', 'runAt']);
     if (body.type !== 'SYSTEM_HEALTH_CHECK') throw new AuthError('Unsupported background task type', 400);
-    if (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 120) {
+    const title = body.title;
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 120) {
       throw new AuthError('title must contain 1–120 characters', 400);
     }
     if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
@@ -34,7 +35,7 @@ export class BackgroundTaskService {
     try {
       return await this.db.$transaction(async (tx) => {
         const task = await tx.backgroundTask.create({
-          data: { creatorId, type: 'SYSTEM_HEALTH_CHECK', title: body.title.trim(), payload: {} as Prisma.InputJsonValue,
+          data: { creatorId, type: 'SYSTEM_HEALTH_CHECK', title: title.trim(), payload: {} as Prisma.InputJsonValue,
             idempotencyKey, runAt, nextRunAt: runAt, status: 'QUEUED', maxAttempts: 3 },
         });
         await tx.securityAuditLog.create({ data: { creatorId, action: 'background_task.create', outcome: 'success',
