@@ -114,6 +114,7 @@ export class BackgroundTaskWorker {
     outcome: string,
     metadata: Record<string, unknown>,
     recheckCreatorState = false,
+    leaseExpiryCutoff?: Date,
   ): Promise<boolean> {
     return this.db.$transaction(async (tx) => {
       let nextData = data;
@@ -150,8 +151,10 @@ export class BackgroundTaskWorker {
         where: {
           id: task.id, creatorId: task.creatorId, status: 'RUNNING',
           leaseOwner: task.leaseOwner, leaseVersion: task.leaseVersion,
-          // Expired-lease recovery is the one transition allowed to act on an expired lease.
-          ...(action === 'background_task.lease_expired' ? {} : { leaseExpiresAt: { gt: new Date() } }),
+          // Recovery must prove the lease is still expired; a concurrent heartbeat may have renewed it.
+          ...(action === 'background_task.lease_expired'
+            ? { leaseExpiresAt: { lte: leaseExpiryCutoff ?? new Date() } }
+            : { leaseExpiresAt: { gt: new Date() } }),
         },
         data: nextData,
       });
@@ -183,7 +186,7 @@ export class BackgroundTaskWorker {
         heartbeatAt: null,
         errorCode: retry ? 'WORKER_LEASE_EXPIRED' : 'WORKER_LEASE_EXPIRED_MAX_ATTEMPTS',
       }, 'background_task.lease_expired', retry ? 'retry_scheduled' : 'failed',
-      { attempt: task.attempts, maxAttempts: task.maxAttempts });
+      { attempt: task.attempts, maxAttempts: task.maxAttempts }, false, now);
       if (transitioned) {
         const type = 'SYSTEM_HEALTH_CHECK' as const;
         this.metric(() => this.metrics.recordLeaseExpiration(type));
