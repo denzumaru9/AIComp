@@ -9,7 +9,6 @@ import type { ActiveCollaboration } from '@/store/agent-store';
 import { extractShortResponse } from '@/lib/voice-utils';
 import { getAccessToken, registerTokenRefreshHandler } from '@/lib/auth-client';
 
-const ORCHESTRATOR_URL = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:4000';
 
 export function useSocket() {
   const socketRef = useRef<Socket | null>(null);
@@ -33,7 +32,8 @@ export function useSocket() {
     // Initialize agent positions on mount
     initAgents();
 
-    const socket = io(ORCHESTRATOR_URL, {
+    const orchestratorUrl = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? window.location.origin;
+    const socket = io(orchestratorUrl, {
       transports: ['websocket'],
       auth: (callback) => callback({ token: getAccessToken() }),
       reconnection: true,
