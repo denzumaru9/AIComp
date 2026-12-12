@@ -10,6 +10,23 @@ cd "$ROOT_DIR"
 log() { printf '\n[start] %s\n' "$*"; }
 fail() { printf '\n[start] ERROR: %s\n' "$*" >&2; exit 1; }
 
+is_aicomp_dev_process() {
+  local pid="$1"
+  local command_line process_cwd
+  [[ -r "/proc/$pid/cmdline" && -d "/proc/$pid" ]] || return 1
+  command_line="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+  process_cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+  [[ "$process_cwd" == "$ROOT_DIR" && "$command_line" == *pnpm*dev* ]]
+}
+
+if [[ -f .aicomp-dev.pid ]]; then
+  EXISTING_PID="$(cat .aicomp-dev.pid)"
+  if [[ "$EXISTING_PID" =~ ^[0-9]+$ ]] && kill -0 "$EXISTING_PID" 2>/dev/null && is_aicomp_dev_process "$EXISTING_PID"; then
+    fail "AIComp development server tampaknya sudah berjalan (PID $EXISTING_PID). Gunakan bash stop.sh sebelum memulai ulang."
+  fi
+  rm -f .aicomp-dev.pid
+fi
+
 command -v docker >/dev/null 2>&1 || fail "Docker tidak ditemukan. Aktifkan Docker/Codespaces."
 command -v pnpm >/dev/null 2>&1 || fail "pnpm tidak ditemukan."
 command -v node >/dev/null 2>&1 || fail "Node.js tidak ditemukan."
