@@ -154,7 +154,7 @@ export class BackgroundTaskWorker {
 
     const claim = await this.db.$transaction(async (tx) => {
       const changed = await tx.backgroundTask.updateMany({
-        where: { id: candidate.id, status: candidate.status, nextRunAt: { lte: now } },
+        where: { id: candidate.id, status: candidate.status, nextRunAt: { lte: now }, leaseVersion: candidate.leaseVersion },
         data: { status: 'RUNNING', attempts: { increment: 1 }, leaseVersion: { increment: 1 },
           leaseOwner: this.workerId, leaseExpiresAt: new Date(now.getTime() + LEASE_MS), heartbeatAt: now,
           startedAt: candidate.startedAt ?? now },
@@ -172,7 +172,9 @@ export class BackgroundTaskWorker {
       this.metric(() => this.metrics.recordClaim(metricType, Math.max(0, (now.getTime() - dueAt) / 1000)));
     }
 
-    const task = await this.db.backgroundTask.findFirst({ where: { id: candidate.id, leaseOwner: this.workerId } });
+    const task = await this.db.backgroundTask.findFirst({
+      where: { id: candidate.id, leaseOwner: this.workerId, leaseVersion: candidate.leaseVersion + 1 },
+    });
     if (!task) return false;
 
     const [permission, safety, creator] = await Promise.all([
