@@ -24,7 +24,7 @@ describe('BackgroundTaskWorker', () => {
       backgroundTask: {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn().mockResolvedValueOnce({ id: 'task-candidate', creatorId: 'creator-a',
-          status: 'QUEUED', startedAt: null }).mockResolvedValueOnce(task),
+          status: 'QUEUED', startedAt: null, leaseVersion: 0 }).mockResolvedValueOnce(task),
       },
       creatorPermission: permission,
       creatorSafetyState: safety,
@@ -45,8 +45,8 @@ describe('BackgroundTaskWorker', () => {
     await expect(worker.runOnce(new Date('2026-12-12T00:00:00.000Z'))).resolves.toBe(true);
     expect(updateMany).toHaveBeenCalledTimes(2);
     expect(updateMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      where: expect.objectContaining({ id: 'task-candidate', status: 'QUEUED' }),
-      data: expect.objectContaining({ status: 'RUNNING', leaseOwner: 'worker-test' }),
+      where: expect.objectContaining({ id: 'task-candidate', status: 'QUEUED', leaseVersion: 0 }),
+      data: expect.objectContaining({ status: 'RUNNING', leaseOwner: 'worker-test', leaseVersion: { increment: 1 } }),
     }));
     expect(updateMany).toHaveBeenNthCalledWith(2, expect.objectContaining({
       where: expect.objectContaining({ id: 'task-a', status: 'RUNNING', leaseOwner: 'worker-test', leaseVersion: 1 }),
@@ -75,7 +75,7 @@ describe('BackgroundTaskWorker', () => {
       backgroundTask: {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn().mockResolvedValueOnce({ id: 'task-a', creatorId: 'creator-a',
-          status: 'QUEUED', startedAt: null }).mockResolvedValueOnce(task),
+          status: 'QUEUED', startedAt: null, leaseVersion: 0 }).mockResolvedValueOnce(task),
       },
       creatorPermission: permission,
       creatorSafetyState: safety,
@@ -123,7 +123,7 @@ describe('BackgroundTaskWorker', () => {
     };
     const candidate = {
       id: 'task-contended', creatorId: 'creator-a', status: 'QUEUED',
-      type: 'SYSTEM_HEALTH_CHECK', startedAt: null,
+      type: 'SYSTEM_HEALTH_CHECK', startedAt: null, leaseVersion: 0,
     };
     const db = {
       backgroundTask: {
@@ -200,7 +200,7 @@ describe('BackgroundTaskWorker', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn()
           .mockResolvedValueOnce({ id: leasedTask.id, creatorId: leasedTask.creatorId,
-            type: leasedTask.type, status: 'QUEUED', startedAt: null })
+            type: leasedTask.type, status: 'QUEUED', startedAt: null, leaseVersion: 0 })
           .mockResolvedValueOnce(leasedTask),
       },
       creatorPermission: preflightPermission,
@@ -267,7 +267,7 @@ describe('BackgroundTaskWorker', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn()
           .mockResolvedValueOnce({ id: leasedTask.id, creatorId: leasedTask.creatorId,
-            type: leasedTask.type, status: 'QUEUED', startedAt: null })
+            type: leasedTask.type, status: 'QUEUED', startedAt: null, leaseVersion: 0 })
           .mockResolvedValueOnce(leasedTask),
       },
       creatorPermission: permission,
