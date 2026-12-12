@@ -378,12 +378,14 @@ export class CreatorAuthService {
   }
 
   async logout(claims: AccessTokenClaims): Promise<void> {
-    await this.db.creatorAuthSession.updateMany({
-      where: { id: claims.sid, creatorId: claims.sub, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    await this.db.securityAuditLog.create({
-      data: { creatorId: claims.sub, action: 'creator.logout', outcome: 'success' },
+    await this.db.$transaction(async (tx) => {
+      await tx.creatorAuthSession.updateMany({
+        where: { id: claims.sid, creatorId: claims.sub, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await tx.securityAuditLog.create({
+        data: { creatorId: claims.sub, action: 'creator.logout', outcome: 'success' },
+      });
     });
   }
 
@@ -422,13 +424,15 @@ export class CreatorAuthService {
   }
 
   async revokeSession(creatorId: string, sessionId: string): Promise<void> {
-    const result = await this.db.creatorAuthSession.updateMany({
-      where: { id: sessionId, creatorId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    if (result.count !== 1) throw new AuthError('Session not found or already revoked', 404);
-    await this.db.securityAuditLog.create({
-      data: { creatorId, action: 'creator.session.revoke', outcome: 'success' },
+    await this.db.$transaction(async (tx) => {
+      const result = await tx.creatorAuthSession.updateMany({
+        where: { id: sessionId, creatorId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (result.count !== 1) throw new AuthError('Session not found or already revoked', 404);
+      await tx.securityAuditLog.create({
+        data: { creatorId, action: 'creator.session.revoke', outcome: 'success' },
+      });
     });
   }
 

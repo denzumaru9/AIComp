@@ -13,6 +13,7 @@ function makeDb() {
   };
   const tx = {
     creator: { count: vi.fn().mockResolvedValue(0), create: vi.fn(async ({ data }: any) => ({ ...creator, ...data })) },
+    creatorAuthSession: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     creatorPermission: { createMany: vi.fn().mockResolvedValue({ count: 6 }), upsert: vi.fn().mockResolvedValue({}) },
     creatorSafetyState: { create: vi.fn().mockResolvedValue({}) },
     creatorRecoveryCode: { createMany: vi.fn().mockResolvedValue({ count: 10 }) },
@@ -78,13 +79,26 @@ describe('CreatorAuthService', () => {
   });
 
   it('lists and revokes only sessions belonging to the creator', async () => {
-    const { db } = makeDb();
+    const { db, tx } = makeDb();
     const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
     const sessions = await service.listSessions('creator-1', 'auth-session-1');
     expect(sessions[0]?.current).toBe(true);
     await service.revokeSession('creator-1', 'auth-session-1');
-    expect(db.creatorAuthSession.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.creatorAuthSession.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'auth-session-1', creatorId: 'creator-1', revokedAt: null },
+    }));
+  });
+
+  it('keeps session revocation and its audit entry in one transaction', async () => {
+    const { db, tx } = makeDb();
+    const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
+    tx.securityAuditLog.create.mockRejectedValueOnce(new Error('audit store unavailable'));
+    await expect(service.revokeSession('creator-1', 'auth-session-1')).rejects.toThrow('audit store unavailable');
+    expect(tx.creatorAuthSession.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'auth-session-1', creatorId: 'creator-1', revokedAt: null },
+    }));
+    expect(tx.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ creatorId: 'creator-1', action: 'creator.session.revoke' }),
     }));
   });
 
