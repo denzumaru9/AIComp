@@ -72,7 +72,7 @@ describe('ProductServiceBlueprintService', () => {
   });
 
   it('requires a Creator-reviewed opportunity before creating a blueprint', async () => {
-    const { db } = database();
+    const { db, tx } = database();
     db.opportunityRecord.findFirst.mockResolvedValue({
       id: 'opp-1',
       reviewStatus: 'PENDING',
@@ -81,7 +81,8 @@ describe('ProductServiceBlueprintService', () => {
     const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
     await expect(service.create('creator-a', 'opp-1', input))
       .rejects.toMatchObject({ statusCode: 409 });
-    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(tx.productServiceBlueprint.create).not.toHaveBeenCalled();
+    expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
   });
 
   it('rejects malformed Creator assumptions before opening a database transaction', async () => {
