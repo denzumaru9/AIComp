@@ -118,6 +118,51 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
     });
   });
 
+  it('renews a live PostgreSQL lease and records its heartbeat atomically', async () => {
+    const creator = await createCreator();
+    const previousExpiry = new Date(Date.now() + 60_000);
+    const task = await createTask(creator.id, {
+      status: 'RUNNING',
+      attempts: 1,
+      maxAttempts: 3,
+      leaseOwner: 'heartbeat-worker',
+      leaseExpiresAt: previousExpiry,
+      leaseVersion: 3,
+    });
+
+    const worker = new BackgroundTaskWorker(db, 'heartbeat-worker');
+    const renewLease = (worker as unknown as {
+      renewLease: (lease: {
+        id: string;
+        creatorId: string;
+        leaseOwner: string;
+        leaseVersion: number;
+        attempts: number;
+        maxAttempts: number;
+      }) => Promise<boolean>;
+    }).renewLease;
+
+    await expect(renewLease.call(worker, {
+      id: task.id,
+      creatorId: creator.id,
+      leaseOwner: 'heartbeat-worker',
+      leaseVersion: 3,
+      attempts: 1,
+      maxAttempts: 3,
+    })).resolves.toBe(true);
+
+    const renewed = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
+    expect(renewed.heartbeatAt).toBeInstanceOf(Date);
+    expect(renewed.leaseExpiresAt?.getTime()).toBeGreaterThan(previousExpiry.getTime());
+
+    const audit = await db.securityAuditLog.findMany({
+      where: { creatorId: creator.id, action: 'background_task.heartbeat' },
+    });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.outcome).toBe('success');
+    expect(audit[0]?.metadata).toMatchObject({ taskId: task.id, leaseVersion: 3 });
+  });
+
   it('allows only one PostgreSQL worker to claim and complete a due task', async () => {
     const creator = await createCreator();
     const task = await createTask(creator.id);
