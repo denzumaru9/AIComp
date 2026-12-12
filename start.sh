@@ -64,7 +64,9 @@ fi
 ROOT_AUTH_SECRET="$(sed -n 's/^AICOMP_AUTH_SECRET=//p' .env | head -n 1)"
 ORCHESTRATOR_AUTH_SECRET="$(sed -n 's/^AICOMP_AUTH_SECRET=//p' apps/orchestrator/.env | head -n 1)"
 [[ "$ROOT_AUTH_SECRET" == "$ORCHESTRATOR_AUTH_SECRET" ]] || fail "AICOMP_AUTH_SECRET di .env dan apps/orchestrator/.env berbeda. Samakan keduanya agar autentikasi memakai secret yang sama."
-if ! grep -Eq '^AICOMP_AUTH_SECRET=[^[:space:]]{32,}
+if [[ "${#ORCHESTRATOR_AUTH_SECRET}" -lt 32 ]]; then
+  fail "AICOMP_AUTH_SECRET belum diisi dengan secret acak minimal 32 karakter di apps/orchestrator/.env. Jangan gunakan nilai contoh."
+fi
 docker compose up -d postgres redis
 
 log "Menunggu PostgreSQL dan Redis siap"
