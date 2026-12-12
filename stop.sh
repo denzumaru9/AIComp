@@ -12,7 +12,7 @@ is_aicomp_dev_process() {
   local pid="$1"
   local command_line process_cwd
   [[ -r "/proc/$pid/cmdline" && -d "/proc/$pid" ]] || return 1
-  command_line="$(tr '\\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+  command_line="$(ps -p "$pid" -o args= 2>/dev/null || true)"
   process_cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
   [[ "$process_cwd" == "$ROOT_DIR" && "$command_line" == *pnpm*dev* ]]
 }
@@ -31,7 +31,7 @@ signal_tree() {
 
 if [[ -f "$PID_FILE" ]]; then
   PID="$(cat "$PID_FILE")"
-  if [[ "$PID" =~ ^[0-9]+$ ]] && kill -0 "$PID" 2>/dev/null; then
+  if [[ "$PID" =~ ^[0-9]+$ ]] && kill -0 "$PID" 2>/dev/null && is_aicomp_dev_process "$PID"; then
     printf '[stop] Menghentikan proses dashboard dan orchestrator (PID %s)...\n' "$PID"
     signal_tree TERM "$PID"
     for _ in $(seq 1 10); do
@@ -43,7 +43,7 @@ if [[ -f "$PID_FILE" ]]; then
     fi
     printf '[stop] Proses development dihentikan.\n'
   else
-    printf '[stop] PID lama/tidak aktif; proses development tidak tercatat berjalan.\n'
+    printf '[stop] PID tidak aktif atau tidak cocok dengan proses pnpm dev di folder AIComp; proses tersebut tidak disentuh.\n'
   fi
   rm -f "$PID_FILE"
 else
