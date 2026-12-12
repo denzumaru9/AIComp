@@ -94,3 +94,11 @@ The dashboard surface is implemented in the Phase 11 runtime branch. Its final a
 - Both exact-head workflows completed successfully, including the Creator-context permission regression test, PostgreSQL integration, workspace build, isolated worker image/Compose validation, worker-container runtime smoke test, orchestrator health smoke test, and standalone worker startup/graceful-shutdown smoke test.
 - Design PR #13 head: `2ff7007744463d93b46d3c6d2520a959127a7517`; pull-request workflow run `48982763861`: **success**. No push-event run was returned for this head.
 - These CI results validate their respective exact PR heads only. They do not constitute independent security review, authenticated manual dashboard/API acceptance, production approval, or merge authorization.
+
+## Documentation follow-up verification — 2026-12-12
+
+- Runtime PR #14 exact head: `37be18f24ee95dbc99821aded802dc3a39c71cbb`.
+- Push workflow run `48982960996`: **success**.
+- Pull-request workflow run `48982966785`: **success**.
+- Both exact-head workflows completed successfully, including workspace typecheck, orchestrator tests, PostgreSQL integration, workspace build, worker image/Compose validation, and worker runtime smoke checks.
+- This is the latest recorded verification for PR #14 at the time of this update. It does not replace independent security review, authenticated manual dashboard/API acceptance, production approval, or merge authorization.
