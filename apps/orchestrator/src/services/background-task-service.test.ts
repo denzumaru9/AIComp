@@ -1,0 +1,51 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { BackgroundTaskService } from './background-task-service.js';
+
+describe('BackgroundTaskService', () => {
+  it('creates a durable, bounded task with idempotency and an audit record', async () => {
+    const created = { id: 'task-a', creatorId: 'creator-a', status: 'QUEUED' };
+    const tx = {
+      backgroundTask: { create: vi.fn().mockResolvedValue(created) },
+      securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
+    };
+    const db = {
+      backgroundTask: { findFirst: vi.fn().mockResolvedValue(null) },
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>, options: unknown) => {
+        expect(options).toEqual({ isolationLevel: 'Serializable' });
+        return callback(tx);
+      }),
+    };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+    const result = await service.create('creator-a', { type: 'SYSTEM_HEALTH_CHECK', title: 'Pemeriksaan sistem' }, 'health-check-001');
+    expect(result).toEqual({ task: created, replayed: false });
+    expect(tx.backgroundTask.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ creatorId: 'creator-a', status: 'QUEUED', maxAttempts: 3 }),
+    }));
+    expect(tx.securityAuditLog.create).toHaveBeenCalled();
+  });
+
+  it('replays an existing idempotency key without duplicating a task', async () => {
+    const existing = { id: 'task-a', creatorId: 'creator-a' };
+    const db = { backgroundTask: { findFirst: vi.fn().mockResolvedValue(existing) }, $transaction: vi.fn() };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', { type: 'SYSTEM_HEALTH_CHECK', title: 'Check' }, 'health-check-001'))
+      .resolves.toEqual({ task: existing, replayed: true });
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects arbitrary task types and unknown fields', async () => {
+    const service = new BackgroundTaskService({ backgroundTask: { findFirst: vi.fn() } } as unknown as PrismaClient);
+    await expect(service.create('creator-a', { type: 'RUN_SHELL', title: 'No' }, 'health-check-001'))
+      .rejects.toMatchObject({ statusCode: 400 });
+    await expect(service.create('creator-a', { type: 'SYSTEM_HEALTH_CHECK', title: 'Check', command: 'whoami' }, 'health-check-001'))
+      .rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('does not expose another Creator task', async () => {
+    const db = { backgroundTask: { findFirst: vi.fn().mockResolvedValue(null) } };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+    await expect(service.get('creator-a', 'task-b')).rejects.toMatchObject({ statusCode: 404 });
+    expect(db.backgroundTask.findFirst).toHaveBeenCalledWith({ where: { id: 'task-b', creatorId: 'creator-a' } });
+  });
+});
