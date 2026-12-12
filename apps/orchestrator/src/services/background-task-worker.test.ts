@@ -17,6 +17,7 @@ describe('BackgroundTaskWorker', () => {
       backgroundTask: { updateMany, findFirst: vi.fn().mockResolvedValueOnce({ id: 'task-candidate', status: 'QUEUED' }).mockResolvedValueOnce(task) },
       creatorPermission: { findUnique: vi.fn().mockResolvedValue({ granted: true }) },
       creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
+      creator: { findUnique: vi.fn().mockResolvedValue({ disabledAt: null }) },
       securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
       $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
     };
