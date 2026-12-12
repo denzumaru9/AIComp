@@ -31,7 +31,8 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - Human review must validate the underlying evidence and all scoring inputs before acting on an opportunity.
 
 ## Latest verification status
-- CI run `48912681782` passed on exact PR head `6417d8d7fb3a89a66080739ea9eb54eba53f252f`: Prisma generation/validation, workspace typecheck, clean database migrations, the data-bearing legacy deduplication fixture, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
+- CI run `48913026411` passed on exact PR head `54d18a08c14ed529220a4497e2a13d94797d2dc1`: all 14 job steps succeeded, including Prisma generation/validation, workspace typecheck, clean database migrations, the data-bearing legacy deduplication fixture, Orchestrator tests, workspace build, and mock health smoke test. This run also verifies the follow-up migration hardening that scopes temporary-table cleanup to PostgreSQL's `pg_temp` schema.
+- Earlier CI run `48912681782` passed on code commit `6417d8d7fb3a89a66080739ea9eb54eba53f252f`; it is retained as historical evidence, not the latest-head verification.
 - The migration fixture exercises both cases: an opportunity already linked to the canonical evidence row, and an opportunity with only duplicate links that requires promotion of a deterministic survivor. It asserts that canonical review metadata remains intact and that the promoted link receives the expected review label/note.
 - The CI workflow now runs on pushes to `phase-8/**` as well as pull requests targeting configured phase branches.
 - The fixture uses a disposable CI PostgreSQL database with representative synthetic legacy rows. It does not replace an explicit review of real production data before any production migration.
