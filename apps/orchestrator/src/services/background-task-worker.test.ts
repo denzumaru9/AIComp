@@ -18,6 +18,7 @@ describe('BackgroundTaskWorker', () => {
       creatorPermission: { findUnique: vi.fn().mockResolvedValue({ granted: true }) },
       creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
       securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
+      $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
     };
     const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-test');
     await expect(worker.runOnce(new Date('2026-12-12T00:00:00.000Z'))).resolves.toBe(true);
