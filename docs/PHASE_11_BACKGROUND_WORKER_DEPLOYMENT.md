@@ -73,7 +73,20 @@ GRANT SELECT ON TABLE
   "CreatorSafetyState",
   "SecurityAuditLog"
 TO aicomp_worker;
-GRANT UPDATE ON TABLE "BackgroundTask" TO aicomp_worker;
+GRANT UPDATE (
+  "status",
+  "attempts",
+  "leaseVersion",
+  "leaseOwner",
+  "leaseExpiresAt",
+  "heartbeatAt",
+  "startedAt",
+  "nextRunAt",
+  "completedAt",
+  "errorCode",
+  "result",
+  "updatedAt"
+) ON TABLE "BackgroundTask" TO aicomp_worker;
 GRANT INSERT ON TABLE "SecurityAuditLog" TO aicomp_worker;
 ```
 
