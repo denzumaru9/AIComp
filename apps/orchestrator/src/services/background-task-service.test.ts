@@ -54,6 +54,48 @@ describe('BackgroundTaskService', () => {
       .rejects.toMatchObject({ statusCode: 400 });
   });
 
+  it('refuses to resume a paused task after its configured retry budget is exhausted', async () => {
+    const updateMany = vi.fn();
+    const auditCreate = vi.fn();
+    const tx = {
+      backgroundTask: { findFirst: vi.fn().mockResolvedValue({ attempts: 1, maxAttempts: 1 }), updateMany },
+      securityAuditLog: { create: auditCreate },
+    };
+    const db = { $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)) };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+
+    await expect(service.resume('creator-a', 'task-exhausted')).rejects.toMatchObject({ statusCode: 409 });
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(auditCreate).not.toHaveBeenCalled();
+  });
+
+  it('resumes a paused task only while its own retry budget remains', async () => {
+    const resumed = { id: 'task-retry', creatorId: 'creator-a', status: 'QUEUED' };
+    const findFirst = vi.fn()
+      .mockResolvedValueOnce({ attempts: 1, maxAttempts: 3 })
+      .mockResolvedValueOnce(resumed);
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const tx = {
+      backgroundTask: { findFirst, updateMany },
+      securityAuditLog: { create: auditCreate },
+    };
+    const db = { $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>, options: unknown) => {
+      expect(options).toEqual({ isolationLevel: 'Serializable' });
+      return callback(tx);
+    }) };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+
+    await expect(service.resume('creator-a', 'task-retry')).resolves.toEqual(resumed);
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'task-retry', creatorId: 'creator-a', status: 'PAUSED', attempts: 1, maxAttempts: 3 },
+      data: expect.objectContaining({ status: 'QUEUED', errorCode: null }),
+    }));
+    expect(auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'background_task.resume', outcome: 'success' }),
+    }));
+  });
+
   it('does not expose another Creator task', async () => {
     const db = { backgroundTask: { findFirst: vi.fn().mockResolvedValue(null) } };
     const service = new BackgroundTaskService(db as unknown as PrismaClient);
