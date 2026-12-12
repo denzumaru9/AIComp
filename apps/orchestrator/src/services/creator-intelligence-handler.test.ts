@@ -447,4 +447,37 @@ describe('creator intelligence HTTP boundary', () => {
     expect(productBlueprints.create).not.toHaveBeenCalled();
   });
 
+
+  it('rejects opportunity reads without the dedicated opportunity permission', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockRejectedValue(new AuthError('Opportunity access denied', 403)),
+    } as unknown as CreatorAuthService;
+    const opportunities = { list: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, opportunities);
+    const response = await fetch(`${base}/creator/opportunities`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(403);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'opportunity', 'read');
+    expect(opportunities.list).not.toHaveBeenCalled();
+  });
+
+  it('blocks opportunity mutations when the Creator emergency stop is active', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockRejectedValue(new AuthError('Stopped', 423)),
+    } as unknown as CreatorAuthService;
+    const opportunities = { review: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, opportunities);
+    const response = await fetch(`${base}/creator/opportunities/opp-a/review`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'REVIEWED' }),
+    });
+    expect(response.status).toBe(423);
+    expect(opportunities.review).not.toHaveBeenCalled();
+  });
+
 });
