@@ -34,6 +34,12 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
     throw new AuthError('Request body must be a JSON object', 400);
   }
 }
+
+function decodePathSegment(value: string): string {
+  try { return decodeURIComponent(value); }
+  catch { throw new AuthError('Invalid URL path encoding', 400); }
+}
+
 function bearer(req: IncomingMessage): string {
   const value = req.headers.authorization ?? '';
   return value.startsWith('Bearer ') ? value.slice(7) : '';
@@ -124,7 +130,7 @@ export function createCreatorIntelligenceHandler(
       const backgroundTaskAction = path.match(/^\/creator\/background-tasks\/([^/]+)\/(pause|resume|cancel)$/);
       if (backgroundTaskAction && method === 'POST') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
-        const id = decodeURIComponent(backgroundTaskAction[1]!);
+        const id = decodePathSegment(backgroundTaskAction[1]!);
         const action = backgroundTaskAction[2];
         const task = action === 'pause' ? await backgroundTasks.pause(identity.creatorId, id)
           : action === 'resume' ? await backgroundTasks.resume(identity.creatorId, id)
@@ -135,7 +141,7 @@ export function createCreatorIntelligenceHandler(
       const backgroundTaskItem = path.match(/^\/creator\/background-tasks\/([^/]+)$/);
       if (backgroundTaskItem && method === 'GET') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
-        send(res, 200, { task: await backgroundTasks.get(identity.creatorId, decodeURIComponent(backgroundTaskItem[1]!)) });
+        send(res, 200, { task: await backgroundTasks.get(identity.creatorId, decodePathSegment(backgroundTaskItem[1]!)) });
         return true;
       }
 
