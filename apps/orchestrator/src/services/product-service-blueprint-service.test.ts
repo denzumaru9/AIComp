@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { AuthError } from '../security/creator-auth-service.js';
 import { ProductServiceBlueprintService } from './product-service-blueprint-service.js';
 
@@ -51,6 +51,12 @@ describe('ProductServiceBlueprintService', () => {
     });
     const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
     await service.create('creator-a', 'opp-1', input);
+    expect(tx.opportunityRecord.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'opp-1', creatorId: 'creator-a' },
+    }));
+    expect(db.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
     expect(db.opportunityRecord.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'opp-1', creatorId: 'creator-a' },
     }));
