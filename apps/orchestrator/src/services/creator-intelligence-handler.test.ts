@@ -15,8 +15,8 @@ describe('creator intelligence HTTP boundary', () => {
     server = undefined;
   });
 
-  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any, providerConnections?: any, opportunities?: any, productBlueprints?: any) {
-    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge, providerConnections, opportunities, productBlueprints);
+  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any, providerConnections?: any, opportunities?: any, productBlueprints?: any, marketingDrafts?: any) {
+    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge, providerConnections, opportunities, productBlueprints, marketingDrafts);
     server = createServer((req, res) => {
       void handler(req, res).then((handled) => {
         if (!handled) { res.writeHead(404); res.end(); }
@@ -428,6 +428,38 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-a', 'product_service_blueprint', 'read');
     expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-a', 'creator_context', 'read');
     expect(productBlueprints.list).toHaveBeenCalledWith('creator-a', 20);
+  });
+
+
+  it('requires dedicated marketing-draft read permission before listing drafts', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { list: vi.fn().mockResolvedValue([{ id: 'draft-a' }]) };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/marketing-drafts`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-a', 'marketing_draft', 'read');
+    expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-a', 'creator_context', 'read');
+    expect(marketingDrafts.list).toHaveBeenCalledWith('creator-a', 20);
+  });
+
+  it('denies marketing-draft access before calling the service when dedicated permission is absent', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockRejectedValue(new AuthError('Forbidden', 403)),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { list: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/marketing-drafts`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(403);
+    expect(marketingDrafts.list).not.toHaveBeenCalled();
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'read');
   });
 
 });
