@@ -8,27 +8,28 @@ cd "$ROOT_DIR"
 
 PID_FILE=".aicomp-dev.pid"
 
-terminate_tree() {
-  local parent="$1"
+signal_tree() {
+  local signal="$1"
+  local parent="$2"
   local child
   if command -v pgrep >/dev/null 2>&1; then
     while IFS= read -r child; do
-      [[ -n "$child" ]] && terminate_tree "$child"
+      [[ -n "$child" ]] && signal_tree "$signal" "$child"
     done < <(pgrep -P "$parent" 2>/dev/null || true)
   fi
-  kill -TERM "$parent" 2>/dev/null || true
+  kill "-$signal" "$parent" 2>/dev/null || true
 }
 
 if [[ -f "$PID_FILE" ]]; then
   PID="$(cat "$PID_FILE")"
   if [[ "$PID" =~ ^[0-9]+$ ]] && kill -0 "$PID" 2>/dev/null; then
     printf '[stop] Menghentikan proses dashboard dan orchestrator (PID %s)...\n' "$PID"
-    terminate_tree "$PID"
+    signal_tree TERM "$PID"
     for _ in $(seq 1 10); do
       kill -0 "$PID" 2>/dev/null || break
       sleep 1
     done
-    kill -KILL "$PID" 2>/dev/null || true
+    if kill -0 "$PID" 2>/dev/null; then\n      signal_tree KILL "$PID"\n    fi
     printf '[stop] Proses development dihentikan.\n'
   else
     printf '[stop] PID lama/tidak aktif; proses development tidak tercatat berjalan.\n'
