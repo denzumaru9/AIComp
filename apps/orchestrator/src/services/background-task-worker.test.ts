@@ -40,6 +40,7 @@ describe('BackgroundTaskWorker', () => {
       backgroundTask: { updateMany, findFirst: vi.fn().mockResolvedValueOnce({ id: 'task-a', status: 'QUEUED' }).mockResolvedValueOnce(task) },
       creatorPermission: { findUnique: vi.fn().mockResolvedValue({ granted: false }) },
       creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
+      creator: { findUnique: vi.fn().mockResolvedValue({ disabledAt: null }) },
       securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
     };
     const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-test');
