@@ -57,5 +57,9 @@ Create a governed, evidence-linked workspace that turns Creator-approved opportu
 4. Human review and audit trail.
 5. Data-bearing migration tests, adversarial authorization tests, and acceptance evidence.
 
-## Current status
-Specification only. No Phase 9 runtime feature is implemented yet. The PR is intentionally Draft and depends on Phase 8 acceptance.
+## Current status (2026-12-12)
+Implemented on `phase-9/product-service-factory` and tracked by Draft PR #11. Exact head `d4b6cba03f13928f5e1d14155d15e400bf610e96` passed both push CI run `48915233142` and pull-request CI run `48915237041`, including Prisma generation/validation, workspace typecheck, migrations, Phase 8 legacy evidence-deduplication fixture, Orchestrator tests, workspace build, and health smoke test. This is automated CI evidence only; it is not independent security approval or production acceptance.
+
+Implemented runtime scope includes the Prisma model/migration, deterministic evidence-filtering assembler, Creator-scoped create/list/get/review service and API, dedicated blueprint permissions, audit writes, serializable evidence-snapshot transaction, race-safe review transition, and authorization/service tests.
+
+Outstanding acceptance gates: independent security review of permission composition, Creator isolation, transaction behavior and audit coverage; production HTTPS/proxy boundary review; and Phase 8 acceptance before this stacked branch can be rebased or merged into mainline. PR #11 remains Draft and unmerged. No production readiness is claimed.
