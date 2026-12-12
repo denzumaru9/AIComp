@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createConnection, createServer } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { BackgroundTaskWorker } from './background-task-worker.js';
@@ -383,45 +384,68 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
     expect(heartbeatAudits).toBe(0);
   });
 
-  it('preserves queued work during database unavailability and processes it after worker restart', async () => {
+  it('recovers the same Prisma worker client after a transient PostgreSQL network outage', async () => {
     const creator = await createCreator();
     const task = await createTask(creator.id);
 
-    // Use a deliberately unreachable port on the isolated CI PostgreSQL URL.
-    // This tests worker behavior during connection failure without stopping or
-    // modifying the shared PostgreSQL service.
-    const unavailableUrl = new URL(databaseUrl!);
-    unavailableUrl.port = '1';
-    unavailableUrl.searchParams.set('connect_timeout', '2');
-    const unavailableDb = new PrismaClient({ datasourceUrl: unavailableUrl.toString() });
-    try {
-      await expect(
-        new BackgroundTaskWorker(unavailableDb, 'database-outage-worker').runOnce(),
-      ).rejects.toMatchObject({
-        // Prisma's initialization error code is not populated consistently
-        // across engine/runtime versions; the stable class name is the contract.
-        name: 'PrismaClientInitializationError',
-      });
-    } finally {
-      await unavailableDb.$disconnect();
+    const upstreamUrl = new URL(databaseUrl!);
+    const upstreamHost = upstreamUrl.hostname;
+    const upstreamPort = Number(upstreamUrl.port || 5432);
+    let databaseAvailable = false;
+    const proxy = createServer((client) => {
+      if (!databaseAvailable) {
+        client.destroy();
+        return;
+      }
+      const upstream = createConnection({ host: upstreamHost, port: upstreamPort });
+      client.pipe(upstream);
+      upstream.pipe(client);
+      client.on('error', () => upstream.destroy());
+      upstream.on('error', () => client.destroy());
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      proxy.once('error', reject);
+      proxy.listen(0, '127.0.0.1', () => resolve());
+    });
+
+    const address = proxy.address();
+    if (!address || typeof address === 'string') {
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+      throw new Error('PostgreSQL outage proxy did not bind to a TCP port');
     }
 
-    const afterOutage = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
-    expect(afterOutage.status).toBe('QUEUED');
-    expect(afterOutage.attempts).toBe(0);
-    expect(afterOutage.leaseOwner).toBeNull();
-    expect(afterOutage.leaseVersion).toBe(0);
+    const workerUrl = new URL(databaseUrl!);
+    workerUrl.hostname = '127.0.0.1';
+    workerUrl.port = String(address.port);
+    workerUrl.searchParams.set('connect_timeout', '2');
+    const workerDb = new PrismaClient({ datasourceUrl: workerUrl.toString() });
 
-    // Recovery is verified with a fresh worker/client after database access
-    // returns; this deliberately does not claim that a failed Prisma client
-    // transparently reconnects after an outage.
-    const recoveredWorker = new BackgroundTaskWorker(db, 'database-recovered-worker');
-    await expect(recoveredWorker.runOnce()).resolves.toBe(true);
+    try {
+      const worker = new BackgroundTaskWorker(workerDb, 'database-recovery-worker');
+      await expect(worker.runOnce()).rejects.toMatchObject({
+        name: 'PrismaClientInitializationError',
+      });
 
-    const recoveredTask = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
-    expect(recoveredTask.status).toBe('SUCCEEDED');
-    expect(recoveredTask.attempts).toBe(1);
-    expect(recoveredTask.leaseOwner).toBeNull();
-    expect(recoveredTask.leaseVersion).toBe(1);
-  });
+      const afterOutage = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
+      expect(afterOutage.status).toBe('QUEUED');
+      expect(afterOutage.attempts).toBe(0);
+      expect(afterOutage.leaseOwner).toBeNull();
+      expect(afterOutage.leaseVersion).toBe(0);
+
+      // Restore the network path and retry with the exact same PrismaClient instance.
+      databaseAvailable = true;
+      await expect(worker.runOnce()).resolves.toBe(true);
+
+      const recoveredTask = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
+      expect(recoveredTask.status).toBe('SUCCEEDED');
+      expect(recoveredTask.attempts).toBe(1);
+      expect(recoveredTask.leaseOwner).toBeNull();
+      expect(recoveredTask.leaseVersion).toBe(1);
+    } finally {
+      databaseAvailable = false;
+      await workerDb.$disconnect();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
+  });;
 });
