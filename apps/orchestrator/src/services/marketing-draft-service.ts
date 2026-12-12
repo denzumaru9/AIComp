@@ -24,6 +24,7 @@ export class MarketingDraftService {
       where: { id: blueprintId, creatorId },
     });
     if (!blueprint) throw new AuthError('Blueprint not found', 404);
+    if (blueprint.status !== 'APPROVED_FOR_PLANNING') throw new AuthError('Blueprint must be approved for planning', 409);
     const assembled = assembleMarketingDraft({
       blueprint: {
         id: blueprint.id,
