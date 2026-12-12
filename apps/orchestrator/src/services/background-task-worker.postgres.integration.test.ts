@@ -62,7 +62,11 @@ describe.skipIf(!databaseUrl || process.env.AICOMP_TEST_DB_ROLE_BOUNDARY !== 'tr
         await db.$executeRawUnsafe(`GRANT CONNECT ON DATABASE "${databaseName}" TO "${roleName}"`);
         await db.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO "${roleName}"`);
         await db.$executeRawUnsafe(`GRANT SELECT ON TABLE "BackgroundTask", "Creator", "CreatorPermission", "CreatorSafetyState", "SecurityAuditLog" TO "${roleName}"`);
-        await db.$executeRawUnsafe(`GRANT UPDATE ON TABLE "BackgroundTask" TO "${roleName}"`);
+        await db.$executeRawUnsafe(`GRANT UPDATE (
+          "status", "attempts", "leaseVersion", "leaseOwner", "leaseExpiresAt",
+          "heartbeatAt", "startedAt", "nextRunAt", "completedAt", "errorCode",
+          "result", "updatedAt"
+        ) ON TABLE "BackgroundTask" TO "${roleName}"`);
         await db.$executeRawUnsafe(`GRANT INSERT ON TABLE "SecurityAuditLog" TO "${roleName}"`);
 
         const workerUrl = new URL(databaseUrl!);
