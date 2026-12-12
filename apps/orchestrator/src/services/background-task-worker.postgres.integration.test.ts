@@ -3,6 +3,7 @@ import { createConnection, createServer } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { BackgroundTaskWorker } from './background-task-worker.js';
+import { BackgroundTaskService } from './background-task-service.js';
 
 // CI supplies a migrated PostgreSQL service. Local runs without DATABASE_URL skip
 // these tests rather than silently substituting mocks.
@@ -383,6 +384,52 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
     });
     expect(heartbeatAudits).toBe(0);
   });
+
+
+  it.each(['pause', 'cancel'] as const)(
+    'fences a stale worker after a running task is %s in PostgreSQL',
+    async (action) => {
+      const creator = await createCreator();
+      const task = await createTask(creator.id, {
+        status: 'RUNNING',
+        attempts: 1,
+        maxAttempts: 3,
+        leaseOwner: 'worker-before-user-transition',
+        leaseExpiresAt: new Date(Date.now() + 30_000),
+        leaseVersion: 11,
+      });
+      const service = new BackgroundTaskService(db);
+
+      const transitioned = action === 'pause'
+        ? await service.pause(creator.id, task.id)
+        : await service.cancel(creator.id, task.id);
+
+      expect(transitioned.status).toBe(action === 'pause' ? 'PAUSED' : 'CANCELLED');
+      expect(transitioned.leaseOwner).toBeNull();
+      expect(transitioned.leaseExpiresAt).toBeNull();
+      expect(transitioned.heartbeatAt).toBeNull();
+
+      const staleCompletion = await db.backgroundTask.updateMany({
+        where: {
+          id: task.id,
+          creatorId: creator.id,
+          status: 'RUNNING',
+          leaseOwner: 'worker-before-user-transition',
+          leaseVersion: 11,
+          leaseExpiresAt: { gt: new Date() },
+        },
+        data: { status: 'SUCCEEDED', completedAt: new Date() },
+      });
+      expect(staleCompletion.count).toBe(0);
+
+      const persisted = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
+      expect(persisted.status).toBe(action === 'pause' ? 'PAUSED' : 'CANCELLED');
+      const audit = await db.securityAuditLog.findMany({
+        where: { creatorId: creator.id, action: `background_task.${action}` },
+      });
+      expect(audit).toHaveLength(1);
+    },
+  );
 
   it('recovers the same Prisma worker client after a transient PostgreSQL network outage', async () => {
     const creator = await createCreator();
