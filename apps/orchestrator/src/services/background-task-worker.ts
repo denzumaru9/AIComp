@@ -35,7 +35,12 @@ export class BackgroundTaskWorker {
   async runOnce(now = new Date()): Promise<boolean> {
     // Recover expired leases. The version counter fences off workers that wake up late.
     await this.db.backgroundTask.updateMany({
-      where: { status: 'RUNNING', leaseExpiresAt: { lte: now } },
+      where: { status: 'RUNNING', leaseExpiresAt: { lte: now }, attempts: { gte: 3 } },
+      data: { status: 'FAILED', completedAt: now, leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
+        errorCode: 'WORKER_LEASE_EXPIRED_MAX_ATTEMPTS' },
+    });
+    await this.db.backgroundTask.updateMany({
+      where: { status: 'RUNNING', leaseExpiresAt: { lte: now }, attempts: { lt: 3 } },
       data: { status: 'RETRY_WAIT', nextRunAt: now, leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
         errorCode: 'WORKER_LEASE_EXPIRED' },
     });
