@@ -96,6 +96,36 @@ jobs:
       - name: Build isolated background worker container
         run: docker build -f apps/orchestrator/Dockerfile.worker -t aicomp-background-worker:ci .
 
+      - name: Validate isolated worker Compose manifest
+        run: docker compose -f docker-compose.worker.yml config --quiet
+
+      - name: Smoke-test isolated worker container runtime
+        run: |
+          set -euo pipefail
+          docker run -d --name aicomp-worker-ci --network host --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e AICOMP_BACKGROUND_WORKER_ID=ci-container-worker \
+            aicomp-background-worker:ci
+          cleanup() {
+            docker rm -f aicomp-worker-ci >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if docker logs aicomp-worker-ci 2>&1 | grep -q "Background task worker started: ci-container-worker"; then
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' aicomp-worker-ci)" != "true" ]; then
+              docker logs aicomp-worker-ci
+              exit 1
+            fi
+            sleep 1
+          done
+          docker logs aicomp-worker-ci 2>&1 | grep -q "Background task worker started: ci-container-worker"
+          docker stop --time 35 aicomp-worker-ci >/dev/null
+          docker logs aicomp-worker-ci 2>&1 | grep -q "Background worker received SIGTERM; draining"
+          echo "Isolated worker container started and shut down gracefully."
+
       - name: Smoke-test orchestrator health endpoint
         run: |
           set -euo pipefail
