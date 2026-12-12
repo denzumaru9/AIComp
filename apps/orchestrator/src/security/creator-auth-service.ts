@@ -28,6 +28,8 @@ const DEFAULT_PERMISSIONS = [
   ['creator_context', 'manage'],
   ['integration', 'read'],
   ['integration', 'manage'],
+  ['opportunity', 'read'],
+  ['opportunity', 'manage'],
   ['product_service_blueprint', 'read'],
   ['product_service_blueprint', 'manage'],
   ['marketing_draft', 'read'],

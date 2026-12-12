@@ -475,6 +475,7 @@ describe('creator intelligence HTTP boundary', () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockResolvedValue(undefined),
     } as unknown as CreatorAuthService;
     const opportunities = {
       review: vi.fn().mockResolvedValue({ id: 'opp-a', reviewStatus: 'REVIEWED' }),
@@ -488,7 +489,8 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ opportunity: { id: 'opp-a', reviewStatus: 'REVIEWED' } });
     expect(opportunities.review).toHaveBeenCalledWith('creator-authenticated', 'opp-a', { status: 'REVIEWED', note: 'Checked manually.' });
-    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'opportunity', 'manage');
+    expect(auth.assertNotEmergencyStopped).toHaveBeenCalledWith('creator-authenticated');
   });
 
   it('exposes Creator-scoped read-only opportunity comparison', async () => {
@@ -506,7 +508,7 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ opportunities: [{ id: 'opp-a', score: 90 }, { id: 'opp-b', score: 70 }] });
     expect(opportunities.compare).toHaveBeenCalledWith('creator-authenticated', ['opp-a', 'opp-b']);
-    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'read');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'opportunity', 'read');
   });
 
 
@@ -559,6 +561,56 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(403);
     expect(marketingDrafts.list).not.toHaveBeenCalled();
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'read');
+  });
+
+
+  it('blocks blueprint creation when the Creator emergency stop is active', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockRejectedValue(new AuthError('Stopped', 423)),
+    } as unknown as CreatorAuthService;
+    const productBlueprints = { create: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, productBlueprints);
+    const response = await fetch(`${base}/creator/opportunities/opp-a/product-service-blueprints`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'SERVICE' }),
+    });
+    expect(response.status).toBe(423);
+    expect(productBlueprints.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects opportunity reads without the dedicated opportunity permission', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockRejectedValue(new AuthError('Opportunity access denied', 403)),
+    } as unknown as CreatorAuthService;
+    const opportunities = { list: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, opportunities);
+    const response = await fetch(`${base}/creator/opportunities`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(403);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'opportunity', 'read');
+    expect(opportunities.list).not.toHaveBeenCalled();
+  });
+
+  it('blocks opportunity mutations when the Creator emergency stop is active', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockRejectedValue(new AuthError('Stopped', 423)),
+    } as unknown as CreatorAuthService;
+    const opportunities = { review: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, opportunities);
+    const response = await fetch(`${base}/creator/opportunities/opp-a/review`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'REVIEWED' }),
+    });
+    expect(response.status).toBe(423);
+    expect(opportunities.review).not.toHaveBeenCalled();
   });
 
 });

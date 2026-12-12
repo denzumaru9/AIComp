@@ -37,6 +37,7 @@ describe('ProductServiceBlueprintService', () => {
     const { db, tx } = database();
     db.opportunityRecord.findFirst.mockResolvedValue({
       id: 'opp-1',
+      reviewStatus: 'REVIEWED',
       evidenceReferences: [{
         evidenceReference: {
           id: 'evidence-current', excerpt: 'A source-backed excerpt.',
@@ -68,6 +69,36 @@ describe('ProductServiceBlueprintService', () => {
     expect(tx.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ creatorId: 'creator-a', action: 'product_service_blueprint.create' }),
     }));
+  });
+
+  it('requires a Creator-reviewed opportunity before creating a blueprint', async () => {
+    const { db, tx } = database();
+    db.opportunityRecord.findFirst.mockResolvedValue({
+      id: 'opp-1',
+      reviewStatus: 'PENDING',
+      evidenceReferences: [],
+    });
+    const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', 'opp-1', input))
+      .rejects.toMatchObject({ statusCode: 409 });
+    expect(tx.productServiceBlueprint.create).not.toHaveBeenCalled();
+    expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed Creator assumptions before opening a database transaction', async () => {
+    const invalidValues = [
+      [42],
+      [''],
+      ['   '],
+      ['x'.repeat(1001)],
+    ];
+    for (const creatorAssumptions of invalidValues) {
+      const { db } = database();
+      const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
+      await expect(service.create('creator-a', 'opp-1', { ...input, creatorAssumptions }))
+        .rejects.toMatchObject({ statusCode: 400 });
+      expect(db.$transaction).not.toHaveBeenCalled();
+    }
   });
 
   it('does not reveal opportunities owned by another Creator', async () => {

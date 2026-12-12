@@ -94,9 +94,11 @@ describe('CreatorAuthService', () => {
     await service.updatePermission('creator-1', 'session', 'create', false);
     await service.updatePermission('creator-1', 'opportunity', 'read', false);
     await service.updatePermission('creator-1', 'opportunity', 'manage', false);
+    await service.updatePermission('creator-1', 'product_service_blueprint', 'read', false);
+    await service.updatePermission('creator-1', 'product_service_blueprint', 'manage', false);
     await service.updatePermission('creator-1', 'marketing_draft', 'read', false);
     await service.updatePermission('creator-1', 'marketing_draft', 'manage', false);
-    expect(db.creatorPermission.upsert).toHaveBeenCalledTimes(5);
+    expect(db.creatorPermission.upsert).toHaveBeenCalledTimes(7);
     await expect(service.updatePermission('creator-1', 'security', 'manage', false))
       .rejects.toMatchObject({ statusCode: 400 });
   });
