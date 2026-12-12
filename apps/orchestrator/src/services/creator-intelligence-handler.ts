@@ -84,19 +84,19 @@ export function createCreatorIntelligenceHandler(
         send(res, 200, { blueprints: await productBlueprints.list(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
         return true;
       }
-      const blueprintReview = path.match(/^\\/creator\\/product-service-blueprints\\/([^/]+)\\/review$/);
+      const blueprintReview = path.match(/^\/creator\/product-service-blueprints\/([^/]+)\/review$/);
       if (blueprintReview && method === 'PATCH') {
         if (!productBlueprints) throw new AuthError('Product blueprint service unavailable', 503);
         send(res, 200, { blueprint: await productBlueprints.review(identity.creatorId, decodeURIComponent(blueprintReview[1]!), await readBody(req)) });
         return true;
       }
-      const opportunityBlueprints = path.match(/^\\/creator\\/opportunities\\/([^/]+)\\/product-service-blueprints$/);
+      const opportunityBlueprints = path.match(/^\/creator\/opportunities\/([^/]+)\/product-service-blueprints$/);
       if (opportunityBlueprints && method === 'POST') {
         if (!productBlueprints) throw new AuthError('Product blueprint service unavailable', 503);
         send(res, 201, { blueprint: await productBlueprints.create(identity.creatorId, decodeURIComponent(opportunityBlueprints[1]!), await readBody(req)) });
         return true;
       }
-      const blueprint = path.match(/^\\/creator\\/product-service-blueprints\\/([^/]+)$/);
+      const blueprint = path.match(/^\/creator\/product-service-blueprints\\/([^/]+)$/);
       if (blueprint && method === 'GET') {
         if (!productBlueprints) throw new AuthError('Product blueprint service unavailable', 503);
         send(res, 200, { blueprint: await productBlueprints.get(identity.creatorId, decodeURIComponent(blueprint[1]!)) });
