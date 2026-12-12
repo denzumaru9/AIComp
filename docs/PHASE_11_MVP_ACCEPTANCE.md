@@ -112,3 +112,15 @@ The dashboard surface is implemented in the Phase 11 runtime branch. Its final a
 - Both exact-head workflows completed successfully, including Prisma validation/migration, workspace typecheck, orchestrator tests, workspace build, isolated worker image build, Compose validation, worker-container runtime smoke test, orchestrator health smoke test, and standalone worker startup/graceful-shutdown smoke test.
 - This evidence applies only to the exact head above. It does not constitute independent security review, final authenticated dashboard/API acceptance, production approval, or merge authorization.
 - The worker Compose template accepts its database URL through the deployment environment. Production deployment must provision and supply the documented dedicated least-privilege worker role; the CI role-boundary test does not automatically configure production credentials.
+
+
+## Latest exact-head verification — 2026-12-12 (role-boundary confirmation)
+
+- Runtime PR #14 exact head: `c37eb09d3afa23c57780f87a9e93cfe802cc7fe1`.
+- Push workflow run `48983756706`: **success**.
+- Pull-request workflow run `48983761598`: **success**.
+- Both workflows ran the full PostgreSQL-backed integration suite. The CI workflow explicitly sets `AICOMP_TEST_DB_ROLE_BOUNDARY=true`, enabling the least-privilege worker role integration test rather than skipping it.
+- That test creates a temporary login role, grants only the documented worker table/column privileges, executes the allowlisted task, and asserts the role cannot update Creator records, change task ownership or payload, insert/delete tasks, update audit records, or create schemas. It also confirms the required task status updates and audit inserts succeed.
+- This proves the documented privilege boundary against the CI PostgreSQL environment. It does not provision a production role or prove that a deployment is configured to use one; production must separately provision the dedicated role and supply its credential through the secret manager.
+- Both workflows also passed Prisma validation/migration, typecheck, orchestrator tests, workspace build, worker image/Compose validation, worker-container runtime smoke test, orchestrator health smoke test, and standalone worker startup/graceful-shutdown smoke test.
+- CI success remains separate from independent security review, final authenticated dashboard/API acceptance, production approval, and merge authorization.
