@@ -447,5 +447,5 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
       await workerDb.$disconnect();
       await new Promise<void>((resolve) => proxy.close(() => resolve()));
     }
-  });;
+  });
 });
