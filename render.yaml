@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: aicomp-free-prototype
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AICOMP_ADAPTER
+        value: mock
+      - key: AICOMP_ORCHESTRATOR_HOST
+        value: 127.0.0.1
+      - key: AICOMP_ORCHESTRATOR_PORT
+        value: "4000"
+      - key: AICOMP_ALLOW_PUBLIC_REGISTRATION
+        value: "false"
+      - key: AICOMP_AUTH_SECRET
+        generateValue: true
+      - key: AICOMP_HOOK_SECRET
+        generateValue: true
+      - key: AICOMP_CREATOR_BOOTSTRAP_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
