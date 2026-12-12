@@ -10,6 +10,23 @@ function onlyKeys(body: Record<string, unknown>, allowed: string[]) {
 }
 const TERMINAL = ['SUCCEEDED', 'FAILED', 'CANCELLED'] as const;
 
+function parseIsoDateTime(value: string): Date | null {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$/i.exec(value);
+  if (!match) return null;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, zone] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth
+    || hour > 23 || minute > 59 || second > 59) return null;
+  if (zone !== 'Z' && zone !== 'z') {
+    const offset = /[+-](\\d{2}):(\\d{2})$/.exec(zone);
+    if (!offset || Number(offset[1]) > 23 || Number(offset[2]) > 59) return null;
+  }
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
 export class BackgroundTaskService {
   constructor(private readonly db: PrismaClient) {}
 
@@ -28,8 +45,8 @@ export class BackgroundTaskService {
     if (body.runAt !== undefined && (typeof body.runAt !== 'string' || !body.runAt.trim())) {
       throw new AuthError('runAt must be an ISO date-time string', 400);
     }
-    const runAt = body.runAt === undefined ? now : new Date(body.runAt);
-    if (!Number.isFinite(runAt.getTime()) || runAt.getTime() < now.getTime() - 30_000
+    const runAt = body.runAt === undefined ? now : parseIsoDateTime(body.runAt);
+    if (!runAt || !Number.isFinite(runAt.getTime()) || runAt.getTime() < now.getTime() - 30_000
       || runAt.getTime() > now.getTime() + 30 * 24 * 60 * 60 * 1000) {
       throw new AuthError('runAt must be now or within the next 30 days', 400);
     }
