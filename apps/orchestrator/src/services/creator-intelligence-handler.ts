@@ -79,7 +79,7 @@ export function createCreatorIntelligenceHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const isRead = method === 'GET';
-      const isBackgroundTaskRoute = path === '/creator/background-tasks' || /^\\/creator\\/background-tasks\\/[^/]+(?:\\/(?:pause|resume|cancel))?$/.test(path);
+      const isBackgroundTaskRoute = path === '/creator/background-tasks' || /^\/creator\/background-tasks\/[^/]+(?:\/(?:pause|resume|cancel))?$/.test(path);
       if (isBackgroundTaskRoute) {
         await auth.requirePermission(identity.creatorId, 'background_task', isRead ? 'read' : 'manage');
       }
