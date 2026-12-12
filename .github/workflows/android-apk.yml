@@ -51,7 +51,6 @@ jobs:
           node-version: '22'
 
       - name: Install temporary Capacitor toolchain
-        working-directory: apps/web
         run: npm install --no-save --package-lock=false @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
 
       - name: Prepare Capacitor web asset directory
@@ -62,7 +61,7 @@ jobs:
         working-directory: apps/web
         env:
           AICOMP_APP_URL: ${{ vars.AICOMP_APP_URL }}
-        run: npx cap add android
+        run: ../../node_modules/.bin/cap add android
 
       - name: Build debug APK
         working-directory: apps/web/android
