@@ -33,3 +33,18 @@ CREATE INDEX "BackgroundTask_status_nextRunAt_createdAt_idx" ON "BackgroundTask"
 CREATE INDEX "BackgroundTask_creatorId_status_updatedAt_idx" ON "BackgroundTask"("creatorId", "status", "updatedAt");
 ALTER TABLE "BackgroundTask" ADD CONSTRAINT "BackgroundTask_creatorId_fkey"
   FOREIGN KEY ("creatorId") REFERENCES "Creator"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+INSERT INTO "CreatorPermission" ("id", "creatorId", "resource", "action", "granted", "createdAt", "updatedAt")
+SELECT 'background-task-read-' || md5(c."id"), c."id", 'background_task', 'read', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM "Creator" c
+WHERE NOT EXISTS (
+  SELECT 1 FROM "CreatorPermission" p
+  WHERE p."creatorId" = c."id" AND p."resource" = 'background_task' AND p."action" = 'read'
+);
+INSERT INTO "CreatorPermission" ("id", "creatorId", "resource", "action", "granted", "createdAt", "updatedAt")
+SELECT 'background-task-manage-' || md5(c."id"), c."id", 'background_task', 'manage', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM "Creator" c
+WHERE NOT EXISTS (
+  SELECT 1 FROM "CreatorPermission" p
+  WHERE p."creatorId" = c."id" AND p."resource" = 'background_task' AND p."action" = 'manage'
+);
