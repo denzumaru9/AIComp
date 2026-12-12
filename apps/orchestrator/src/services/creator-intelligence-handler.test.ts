@@ -448,7 +448,7 @@ describe('creator intelligence HTTP boundary', () => {
   });
 
 
-  it('requires both dedicated blueprint read and Creator-context read permissions before listing', async () => {
+  it('requires only dedicated blueprint read permission before listing', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
@@ -460,13 +460,14 @@ describe('creator intelligence HTTP boundary', () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ blueprints: [{ id: 'blueprint-a' }] });
-    expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-a', 'product_service_blueprint', 'read');
-    expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-a', 'creator_context', 'read');
+    expect(auth.requirePermission).toHaveBeenCalledTimes(1);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'product_service_blueprint', 'read');
+    expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'read');
     expect(productBlueprints.list).toHaveBeenCalledWith('creator-a', 20);
   });
 
 
-  it('requires dedicated marketing-draft read permission before listing drafts', async () => {
+  it('requires only dedicated marketing-draft read permission before listing drafts', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
@@ -477,8 +478,9 @@ describe('creator intelligence HTTP boundary', () => {
       headers: { Authorization: 'Bearer test-token' },
     });
     expect(response.status).toBe(200);
-    expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-a', 'marketing_draft', 'read');
-    expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-a', 'creator_context', 'read');
+    expect(auth.requirePermission).toHaveBeenCalledTimes(1);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'read');
+    expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'read');
     expect(marketingDrafts.list).toHaveBeenCalledWith('creator-a', 20);
   });
 
