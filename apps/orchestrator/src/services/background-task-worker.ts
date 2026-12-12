@@ -84,7 +84,8 @@ export class BackgroundTaskWorker {
     try {
       // Only an allowlisted, read-only diagnostic is executable in this first runtime slice.
       if (task.type !== 'SYSTEM_HEALTH_CHECK') throw new Error('UNSUPPORTED_TASK_TYPE');
-      const result = { status: 'ok', checkedAt: now.toISOString(), workerId: this.workerId };
+      await this.db.$queryRaw`SELECT 1`;
+      const result = { status: 'ok', database: 'connected', checkedAt: now.toISOString(), workerId: this.workerId };
       const completed = await this.db.backgroundTask.updateMany({
         where: { id: task.id, status: 'RUNNING', leaseOwner: this.workerId, leaseVersion: task.leaseVersion },
         data: { status: 'SUCCEEDED', result: result as unknown as Prisma.InputJsonValue,
