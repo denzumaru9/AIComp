@@ -131,6 +131,49 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.authenticate).not.toHaveBeenCalled();
   });
 
+  it('requires an Origin header for production mutations before authentication', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('AICOMP_WEB_ORIGIN', 'https://app.example');
+    const auth = { authenticate: vi.fn(), requirePermission: vi.fn() } as unknown as CreatorAuthService;
+    const service = { updateProfile: vi.fn() } as unknown as CreatorIntelligenceService;
+    const base = await start(auth, service);
+    const response = await fetch(`${base}/creator/profile`, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Creator' }),
+    });
+    expect(response.status).toBe(403);
+    expect(auth.authenticate).not.toHaveBeenCalled();
+    expect(service.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('allows production mutations only from the configured web origin', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('AICOMP_WEB_ORIGIN', 'https://app.example');
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const service = { updateProfile: vi.fn().mockResolvedValue({ creatorId: 'creator-a' }) } as unknown as CreatorIntelligenceService;
+    const base = await start(auth, service);
+    const denied = await fetch(`${base}/creator/profile`, {
+      method: 'PUT',
+      headers: { Origin: 'https://attacker.example', Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Creator' }),
+    });
+    expect(denied.status).toBe(403);
+    expect(auth.authenticate).not.toHaveBeenCalled();
+
+    const allowed = await fetch(`${base}/creator/profile`, {
+      method: 'PUT',
+      headers: { Origin: 'https://app.example', Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Creator' }),
+    });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe('https://app.example');
+    expect(service.updateProfile).toHaveBeenCalledWith('creator-a', { displayName: 'Creator' });
+  });
+
   it('exposes knowledge ingestion only through the authenticated Creator context', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
