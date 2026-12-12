@@ -102,3 +102,13 @@ The dashboard surface is implemented in the Phase 11 runtime branch. Its final a
 - Pull-request workflow run `48982966785`: **success**.
 - Both exact-head workflows completed successfully, including workspace typecheck, orchestrator tests, PostgreSQL integration, workspace build, worker image/Compose validation, and worker runtime smoke checks.
 - This is the latest recorded verification for PR #14 at the time of this update. It does not replace independent security review, authenticated manual dashboard/API acceptance, production approval, or merge authorization.
+
+
+## Latest exact-head verification — 2026-12-12 (documentation evidence)
+
+- Runtime PR #14 exact head: `bf1a45ac48b91430300e24711b01984e66324992`.
+- Push workflow run `48983294421`: **success**.
+- Pull-request workflow run `48983298957`: **success**.
+- Both exact-head workflows completed successfully, including Prisma validation/migration, workspace typecheck, orchestrator tests, workspace build, isolated worker image build, Compose validation, worker-container runtime smoke test, orchestrator health smoke test, and standalone worker startup/graceful-shutdown smoke test.
+- This evidence applies only to the exact head above. It does not constitute independent security review, final authenticated dashboard/API acceptance, production approval, or merge authorization.
+- The worker Compose template accepts its database URL through the deployment environment. Production deployment must provision and supply the documented dedicated least-privilege worker role; the CI role-boundary test does not automatically configure production credentials.
