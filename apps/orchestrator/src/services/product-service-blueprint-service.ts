@@ -50,12 +50,16 @@ export class ProductServiceBlueprintService {
       problemStatement: text(body.problemStatement, 'problemStatement', 2000),
       desiredOutcome: text(body.desiredOutcome, 'desiredOutcome', 2000),
       creatorAssumptions: (body.creatorAssumptions ?? []) as string[],
-      evidence: opportunity.evidenceReferences.map((link) => ({
-        id: link.evidenceReference.id,
-        excerpt: link.evidenceReference.excerpt ?? 'No excerpt stored',
-        freshness: link.evidenceReference.record.freshnessState,
-        sourcePolicy: link.evidenceReference.record.source.policyState,
-      })),
+      evidence: opportunity.evidenceReferences.flatMap((link) => {
+        const excerpt = link.evidenceReference.excerpt;
+        if (!excerpt?.trim()) return [];
+        return [{
+          id: link.evidenceReference.id,
+          excerpt,
+          freshness: link.evidenceReference.record.freshnessState,
+          sourcePolicy: link.evidenceReference.record.source.policyState,
+        }];
+      }),
     });
     const evidenceSnapshot = assembled.evidence as unknown as Prisma.InputJsonValue;
     return this.db.$transaction(async (tx) => {
