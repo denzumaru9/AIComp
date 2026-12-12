@@ -110,6 +110,20 @@ describe('BackgroundTaskService', () => {
     }));
   });
 
+  it('rejects invalid or excessively distant schedules before database access', async () => {
+    const findFirst = vi.fn();
+    const db = { backgroundTask: { findFirst }, $transaction: vi.fn() };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+
+    for (const runAt of ['not-a-date', '2026-01-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z']) {
+      await expect(service.create('creator-a', {
+        type: 'SYSTEM_HEALTH_CHECK', title: 'Check', runAt,
+      }, 'health-check-schedule')).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
   it('bounds list pagination and always scopes results to the authenticated Creator', async () => {
     const findMany = vi.fn().mockResolvedValue([{ id: 'task-a', creatorId: 'creator-a' }]);
     const service = new BackgroundTaskService({
