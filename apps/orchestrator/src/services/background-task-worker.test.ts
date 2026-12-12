@@ -317,6 +317,7 @@ describe('BackgroundTaskWorker', () => {
         id: `task-${externalStatus.toLowerCase()}`, creatorId: 'creator-a', type: 'SYSTEM_HEALTH_CHECK',
         attempts: 1, maxAttempts: 3, leaseVersion: 2, leaseOwner: 'worker-test',
       };
+      let persistedStatus: 'RUNNING' | 'PAUSED' | 'CANCELLED' = 'RUNNING';
       let releaseExecution!: () => void;
       let markExecutionStarted!: () => void;
       const executionStarted = new Promise<void>((resolve) => { markExecutionStarted = resolve; });
@@ -357,7 +358,8 @@ describe('BackgroundTaskWorker', () => {
       const running = worker.runOnce();
 
       await executionStarted;
-      // The user-facing service transition wins while the handler is still active.
+      // Model the committed user-facing transition while the handler is still active.
+      persistedStatus = externalStatus;
       releaseExecution();
       await expect(running).resolves.toBe(true);
 
@@ -372,7 +374,7 @@ describe('BackgroundTaskWorker', () => {
           outcome: 'success',
         }),
       }));
-      expect(externalStatus).toMatch(/PAUSED|CANCELLED/);
+      expect(persistedStatus).toBe(externalStatus);
     },
   );
 
