@@ -412,4 +412,22 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'read');
   });
 
+
+  it('requires both dedicated blueprint read and Creator-context read permissions before listing', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const productBlueprints = { list: vi.fn().mockResolvedValue([{ id: 'blueprint-a' }]) };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, productBlueprints);
+    const response = await fetch(`${base}/creator/product-service-blueprints`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ blueprints: [{ id: 'blueprint-a' }] });
+    expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-a', 'product_service_blueprint', 'read');
+    expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-a', 'creator_context', 'read');
+    expect(productBlueprints.list).toHaveBeenCalledWith('creator-a', 20);
+  });
+
 });
