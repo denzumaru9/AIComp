@@ -92,7 +92,12 @@ describe('CreatorAuthService', () => {
     const { db } = makeDb();
     const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
     await service.updatePermission('creator-1', 'session', 'create', false);
-    expect(db.creatorPermission.upsert).toHaveBeenCalled();
+    await service.updatePermission('creator-1', 'opportunity', 'manage', false);
+    expect(db.creatorPermission.upsert).toHaveBeenCalledTimes(2);
+    expect(db.creatorPermission.upsert).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { creatorId_resource_action: { creatorId: 'creator-1', resource: 'opportunity', action: 'manage' } },
+      update: { granted: false },
+    }));
     await expect(service.updatePermission('creator-1', 'security', 'manage', false))
       .rejects.toMatchObject({ statusCode: 400 });
   });
