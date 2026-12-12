@@ -73,13 +73,18 @@ export function createCreatorIntelligenceHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const isRead = method === 'GET';
+      const isOpportunityRoute = path === '/creator/opportunities'
+        || /^\\/creator\\/opportunities\\/[^/]+(?:\\/review)?$/.test(path)
+        || path === '/creator/opportunities/compare';
       const opportunityMutation = (path === '/creator/opportunities' && method === 'POST')
         || (/^\/creator\/opportunities\/[^/]+\/review$/.test(path) && method === 'PATCH')
         || (/^\/creator\/opportunities\/[^/]+$/.test(path) && method === 'DELETE');
-      if (opportunityMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
-      if (!path.startsWith('/creator/integrations/')) {
+      if (isOpportunityRoute) {
+        await auth.requirePermission(identity.creatorId, 'opportunity', isRead ? 'read' : 'manage');
+      } else if (!path.startsWith('/creator/integrations/')) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
+      if (opportunityMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
 
       if (path === '/creator/opportunities' && method === 'GET') {
         if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
