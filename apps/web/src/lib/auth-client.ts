@@ -1,4 +1,8 @@
-const API_URL = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? '';
+
+function getApiUrl(): string {
+  return API_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4000');
+}
 
 let accessToken: string | null = null;
 let onTokenRefresh: (() => void) | null = null;
@@ -17,7 +21,7 @@ export function registerTokenRefreshHandler(handler: (() => void) | null): void 
 }
 
 export async function refreshCreatorSession(): Promise<{ accessToken: string; creator: { id: string; email: string; displayName: string } }> {
-  const response = await fetch(`${API_URL}/auth/refresh`, {
+  const response = await fetch(`${getApiUrl()}/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -29,7 +33,7 @@ export async function refreshCreatorSession(): Promise<{ accessToken: string; cr
 }
 
 export async function fetchCreatorAccount() {
-  const response = await fetch(`${API_URL}/auth/me`, {
+  const response = await fetch(`${getApiUrl()}/auth/me`, {
     headers: { Authorization: `Bearer ${getAccessToken()}` },
     cache: 'no-store',
   });

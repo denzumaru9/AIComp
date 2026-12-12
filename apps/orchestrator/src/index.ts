@@ -101,7 +101,7 @@ async function main() {
     };
     httpServer.once('error', onError);
     httpServer.once('listening', onListening);
-    httpServer.listen(config.AICOMP_ORCHESTRATOR_PORT);
+    httpServer.listen(config.AICOMP_ORCHESTRATOR_PORT, config.AICOMP_ORCHESTRATOR_HOST);
   });
   console.log(`[AIComp] Session Gateway on port ${config.AICOMP_ORCHESTRATOR_PORT}`);
 

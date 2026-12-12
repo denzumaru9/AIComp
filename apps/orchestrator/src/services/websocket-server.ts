@@ -19,12 +19,13 @@ export class WebSocketServer {
     private eventBus: EventBus,
   ) {
     const isProduction = process.env.NODE_ENV === 'production';
+    const configuredWebOrigin = process.env.AICOMP_WEB_ORIGIN ?? process.env.RENDER_EXTERNAL_URL;
     const allowedOrigins = [
       ...(isProduction ? [] : ['http://localhost:3000', 'http://localhost:3001', /^https:\/\/[^/]+\.app\.github\.dev$/]),
-      ...(process.env.AICOMP_WEB_ORIGIN ? [process.env.AICOMP_WEB_ORIGIN] : []),
+      ...(configuredWebOrigin ? [configuredWebOrigin] : []),
     ];
     const isAllowedOrigin = (origin?: string) => !origin
-      || origin === process.env.AICOMP_WEB_ORIGIN
+      || origin === configuredWebOrigin
       || (!isProduction && (origin === 'http://localhost:3000'
         || origin === 'http://localhost:3001'
         || /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin)));
