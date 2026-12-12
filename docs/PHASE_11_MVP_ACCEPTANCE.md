@@ -1,0 +1,44 @@
+# Phase 11 — MVP acceptance boundary
+
+This document keeps the first Business Automation Engine delivery bounded. It supplements the official roadmap; it does not rename, reorder, or redefine Phase 11.
+
+## Required for the Phase 11 MVP
+
+- Creator-scoped task creation, listing, retrieval, pause, resume, and cancellation.
+- Idempotent creation and protection against duplicate execution.
+- Explicit allowlist of executable task types; V1 permits only the read-only `SYSTEM_HEALTH_CHECK`.
+- Lease ownership, fencing tokens, heartbeat/renewal, and rejection of stale or expired owners.
+- Bounded retry behavior and retry-budget enforcement.
+- Permission, disabled-state, and Emergency Stop rechecks before execution.
+- Atomic audit records for lifecycle and execution transitions.
+- Graceful worker shutdown.
+- PostgreSQL integration coverage for task claim/completion, lease fencing/recovery, concurrent claims, least-privilege worker access, and recovery of the same worker Prisma client after a transient TCP/network outage.
+- Required CI checks: formatting/lint or configured validation, typecheck, Prisma validation/migration, unit and integration tests, build, worker image/Compose validation, and worker runtime smoke test.
+
+## Explicitly deferred
+
+These items are not Phase 11 MVP blockers and must not be added to this PR merely to expand scope:
+
+- Recurring/cron schedules.
+- Notification outbox and delivery integrations.
+- Quotas, billing, and budget enforcement.
+- External metrics exporter or public metrics endpoint.
+- Additional task handlers or arbitrary code execution.
+- Production gateway integration and production deployment.
+- Docker image size optimization and unrelated refactors.
+
+## Test boundary and failure policy
+
+The MVP requires proof that the worker remains safe through a transient database network outage and can use the same Prisma client after connectivity returns. It also requires lease fencing and recovery integration tests against PostgreSQL.
+
+A separate test that forcibly terminates an individual PostgreSQL backend session with `pg_terminate_backend` is not an MVP acceptance gate: that probes driver/pool behavior under a narrower server-side session-kill condition and is not equivalent to the supported TCP/network outage recovery scenario. Keep it out of the blocking CI path unless a reproducible product defect demonstrates that it is necessary.
+
+For each CI failure:
+1. Identify the failing test/step and exact root cause before changing code.
+2. Make one focused correction; do not increase timeouts or add retries without evidence.
+3. Re-run the smallest relevant test first, then the full required CI suite.
+4. If the same root cause remains after two focused correction cycles, stop edits and reassess the test design or implementation rather than repeating the same approach.
+
+## Completion rule
+
+The MVP is complete when every required item above is implemented, reviewed, and passes the required CI checks on the same PR head. Deferred items remain backlog. Passing CI is necessary but does not replace independent security review or production deployment approval. Keep this PR Draft and do not merge or deploy without the required dependency/review approvals.
