@@ -191,4 +191,71 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
     const rejected = outcomes.filter((outcome) => outcome.status === 'rejected');
     expect(rejected.every((outcome) => (outcome as PromiseRejectedResult).reason?.code === 'P2034')).toBe(true);
   });
+
+  it('rejects stale fencing tokens and expired leases in PostgreSQL without heartbeat audit', async () => {
+    const creator = await createCreator();
+    const liveExpiry = new Date(Date.now() + 20_000);
+    const staleTask = await createTask(creator.id, {
+      status: 'RUNNING',
+      attempts: 1,
+      maxAttempts: 3,
+      leaseOwner: 'current-worker',
+      leaseExpiresAt: liveExpiry,
+      leaseVersion: 9,
+    });
+    const expiredAt = new Date(Date.now() - 1_000);
+    const expiredTask = await createTask(creator.id, {
+      status: 'RUNNING',
+      attempts: 1,
+      maxAttempts: 3,
+      leaseOwner: 'expired-worker',
+      leaseExpiresAt: expiredAt,
+      leaseVersion: 4,
+    });
+
+    const worker = new BackgroundTaskWorker(db, 'current-worker');
+    const renewLease = (worker as unknown as {
+      renewLease: (lease: {
+        id: string;
+        creatorId: string;
+        leaseOwner: string;
+        leaseVersion: number;
+        attempts: number;
+        maxAttempts: number;
+      }) => Promise<boolean>;
+    }).renewLease;
+
+    await expect(renewLease.call(worker, {
+      id: staleTask.id,
+      creatorId: creator.id,
+      leaseOwner: 'current-worker',
+      leaseVersion: 8,
+      attempts: 1,
+      maxAttempts: 3,
+    })).resolves.toBe(false);
+
+    await expect(renewLease.call(worker, {
+      id: expiredTask.id,
+      creatorId: creator.id,
+      leaseOwner: 'expired-worker',
+      leaseVersion: 4,
+      attempts: 1,
+      maxAttempts: 3,
+    })).resolves.toBe(false);
+
+    const [stalePersisted, expiredPersisted] = await Promise.all([
+      db.backgroundTask.findUniqueOrThrow({ where: { id: staleTask.id } }),
+      db.backgroundTask.findUniqueOrThrow({ where: { id: expiredTask.id } }),
+    ]);
+    expect(stalePersisted.heartbeatAt).toBeNull();
+    expect(stalePersisted.leaseExpiresAt?.getTime()).toBe(liveExpiry.getTime());
+    expect(expiredPersisted.heartbeatAt).toBeNull();
+    expect(expiredPersisted.leaseExpiresAt?.getTime()).toBe(expiredAt.getTime());
+
+    const heartbeatAudits = await db.securityAuditLog.count({
+      where: { creatorId: creator.id, action: 'background_task.heartbeat' },
+    });
+    expect(heartbeatAudits).toBe(0);
+  });
+
 });
