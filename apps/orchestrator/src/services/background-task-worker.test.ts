@@ -191,7 +191,11 @@ describe('BackgroundTaskWorker', () => {
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const auditCreate = vi.fn().mockResolvedValue({});
     const preflightPermission = { findUnique: vi.fn().mockResolvedValue({ granted: true }) };
-    const transactionPermission = { findUnique: vi.fn().mockResolvedValue({ granted: false }) };
+    const transactionPermission = {
+      findUnique: vi.fn().mockImplementation((args: {
+        where: { creatorId_resource_action: { resource: string } };
+      }) => Promise.resolve({ granted: args.where.creatorId_resource_action.resource !== 'creator_context' })),
+    };
     const safety = { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) };
     const creator = { findUnique: vi.fn().mockResolvedValue({ disabledAt: null }) };
     const tx = {
