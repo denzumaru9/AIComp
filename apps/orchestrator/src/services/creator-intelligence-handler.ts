@@ -76,11 +76,11 @@ export function createCreatorIntelligenceHandler(
       const path = url.pathname;
       const isRead = method === 'GET';
       const opportunityMutation = (path === '/creator/opportunities' && method === 'POST')
-        || (/^\\/creator\\/opportunities\\/[^/]+\\/review$/.test(path) && method === 'PATCH')
-        || (/^\\/creator\\/opportunities\\/[^/]+$/.test(path) && method === 'DELETE');
+        || (/^\/creator\/opportunities\/[^/]+\/review$/.test(path) && method === 'PATCH')
+        || (/^\/creator\/opportunities\/[^/]+$/.test(path) && method === 'DELETE');
       const blueprintMutation = (path === '/creator/product-service-blueprints' && method === 'POST')
-        || (/^\\/creator\\/product-service-blueprints\\/[^/]+\\/review$/.test(path) && method === 'PATCH')
-        || (/^\\/creator\\/opportunities\\/[^/]+\\/product-service-blueprints$/.test(path) && method === 'POST');
+        || (/^\/creator\/product-service-blueprints\/[^/]+\/review$/.test(path) && method === 'PATCH')
+        || (/^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path) && method === 'POST');
       if (opportunityMutation || blueprintMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
       const isBlueprintRoute = path === '/creator/product-service-blueprints'
         || /^\/creator\/product-service-blueprints\/[^/]+(?:\/review)?$/.test(path)
