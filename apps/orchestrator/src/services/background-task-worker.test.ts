@@ -56,12 +56,16 @@ describe('BackgroundTaskWorker', () => {
     expect(db.$transaction).toHaveBeenCalledTimes(2);
   });
 
-  it('pauses rather than executing when the Creator permission has been revoked', async () => {
+  it('pauses rather than executing when creator_context:manage has been revoked', async () => {
     const task = { id: 'task-a', creatorId: 'creator-a', type: 'SYSTEM_HEALTH_CHECK',
       attempts: 1, maxAttempts: 3, leaseVersion: 1, leaseOwner: 'worker-test' };
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const auditCreate = vi.fn().mockResolvedValue({});
-    const permission = { findUnique: vi.fn().mockResolvedValue({ granted: false }) };
+    const permission = {
+      findUnique: vi.fn().mockImplementation((args: {
+        where: { creatorId_resource_action: { resource: string } };
+      }) => Promise.resolve({ granted: args.where.creatorId_resource_action.resource !== 'creator_context' })),
+    };
     const safety = { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) };
     const creator = { findUnique: vi.fn().mockResolvedValue({ disabledAt: null }) };
     const tx = {
@@ -81,10 +85,12 @@ describe('BackgroundTaskWorker', () => {
       creatorSafetyState: safety,
       creator,
       securityAuditLog: { create: auditCreate },
+      $queryRaw: vi.fn(),
       $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
     };
     const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-test');
     await worker.runOnce(new Date());
+    expect(db.$queryRaw).not.toHaveBeenCalled();
     expect(updateMany).toHaveBeenCalledTimes(2);
     expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: expect.objectContaining({ id: 'task-a', leaseVersion: 1 }),
