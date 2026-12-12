@@ -39,7 +39,7 @@ export class BackgroundTaskService {
             idempotencyKey, runAt, nextRunAt: runAt, status: 'QUEUED', maxAttempts: 3 },
         });
         await tx.securityAuditLog.create({ data: { creatorId, action: 'background_task.create', outcome: 'success',
-          metadata: { taskId: task.id, type: task.type, runAt: task.runAt.toISOString() } } });
+          metadata: { taskId: task.id, type: task.type, runAt: task.runAt instanceof Date ? task.runAt.toISOString() : null } } });
         return { task, replayed: false };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
