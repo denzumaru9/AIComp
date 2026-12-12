@@ -75,6 +75,16 @@ export function createCreatorIntelligenceHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const isRead = method === 'GET';
+      const isBlueprintRoute = path === '/creator/product-service-blueprints'
+        || /^\/creator\/product-service-blueprints\/[^/]+(?:\/review)?$/.test(path)
+        || /^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path);
+      if (isBlueprintRoute) {
+        await auth.requirePermission(
+          identity.creatorId,
+          'product_service_blueprint',
+          isRead ? 'read' : 'manage',
+        );
+      }
       if (!path.startsWith('/creator/integrations/')) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
