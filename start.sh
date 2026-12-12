@@ -73,12 +73,20 @@ pnpm dev &
 DEV_PID=$!
 printf '%s\n' "$DEV_PID" > .aicomp-dev.pid
 
+terminate_tree() {
+  local parent="$1"
+  local child
+  if command -v pgrep >/dev/null 2>&1; then
+    while IFS= read -r child; do
+      [[ -n "$child" ]] && terminate_tree "$child"
+    done < <(pgrep -P "$parent" 2>/dev/null || true)
+  fi
+  kill -TERM "$parent" 2>/dev/null || true
+}
+
 cleanup() {
   log "Menghentikan proses development..."
-  if command -v pkill >/dev/null 2>&1; then
-    pkill -TERM -P "$DEV_PID" 2>/dev/null || true
-  fi
-  kill -TERM "$DEV_PID" 2>/dev/null || true
+  terminate_tree "$DEV_PID"
   wait "$DEV_PID" 2>/dev/null || true
   rm -f .aicomp-dev.pid
 }
