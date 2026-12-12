@@ -46,6 +46,9 @@ export class ProductServiceBlueprintService {
       },
     });
     if (!opportunity) throw new AuthError('Opportunity not found', 404);
+    if (opportunity.reviewStatus !== 'REVIEWED') {
+      throw new AuthError('Opportunity must be reviewed by the Creator before blueprint creation', 409);
+    }
     const assembled = assembleProductServiceBlueprint({
       opportunityId,
       kind,
