@@ -46,8 +46,8 @@ The MVP is complete when every required item above is implemented, reviewed, and
 ## Creator dashboard surface
 
 The authenticated dashboard includes a collapsible background-task panel:
-- Read permission controls visibility and access to the Creator-scoped summary/history.
-- Manage permission enables creation, pause, resume, and cancellation controls.
+- Both `background_task:read` and `creator_context:read` permissions are required for visibility and access to the Creator-scoped summary/history, matching the API authorization chain.
+- Both `background_task:manage` and `creator_context:manage` permissions are required for creation, pause, resume, and cancellation controls.
 - The only create action is the allowlisted, read-only `SYSTEM_HEALTH_CHECK`; the Creator's explicit button submission is the consent event for that task.
 - The panel supports the existing one-shot schedule contract and uses an idempotency key for every submission.
 - The panel does not expose arbitrary task payloads, recurring schedules, external writes, or financial actions.
