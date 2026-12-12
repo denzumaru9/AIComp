@@ -21,11 +21,14 @@ export class BackgroundTaskService {
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 120) {
       throw new AuthError('title must contain 1–120 characters', 400);
     }
-    if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+    if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length < 8 || idempotencyKey.length > 128) {
       throw new AuthError('A valid Idempotency-Key header is required', 400);
     }
     const now = new Date();
-    const runAt = body.runAt === undefined ? now : new Date(String(body.runAt));
+    if (body.runAt !== undefined && (typeof body.runAt !== 'string' || !body.runAt.trim())) {
+      throw new AuthError('runAt must be an ISO date-time string', 400);
+    }
+    const runAt = body.runAt === undefined ? now : new Date(body.runAt);
     if (!Number.isFinite(runAt.getTime()) || runAt.getTime() < now.getTime() - 30_000
       || runAt.getTime() > now.getTime() + 30 * 24 * 60 * 60 * 1000) {
       throw new AuthError('runAt must be now or within the next 30 days', 400);
