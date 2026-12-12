@@ -57,6 +57,22 @@ describe('MarketingDraftService', () => {
     })).rejects.toBeInstanceOf(AuthError);
   });
 
+  it('returns a client validation error for invalid channel and assumptions', async () => {
+    const db = {
+      productServiceBlueprint: { findFirst: vi.fn().mockResolvedValue(blueprint) },
+      $transaction: vi.fn(),
+    };
+    const service = new MarketingDraftService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', 'blueprint-a', {
+      channel: 'UNSUPPORTED', audienceHypothesis: 'Pemilik hewan', contentGoal: 'Jelaskan layanan',
+    })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(service.create('creator-a', 'blueprint-a', {
+      channel: 'SOCIAL_POST', audienceHypothesis: 'Pemilik hewan', contentGoal: 'Jelaskan layanan',
+      creatorAssumptions: 'bukan-array',
+    })).rejects.toMatchObject({ statusCode: 400 });
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
   it('uses a conditional state transition and refuses a concurrent review', async () => {
     const tx = {
       marketingDraft: {
