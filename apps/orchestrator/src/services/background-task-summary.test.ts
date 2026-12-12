@@ -14,7 +14,10 @@ describe('BackgroundTaskService summary', () => {
 
     await expect(service.summary('creator-a')).resolves.toEqual({
       total: 8,
-      byStatus: { QUEUED: 2, RUNNING: 1, SUCCEEDED: 4, FAILED: 1 },
+      byStatus: {
+        QUEUED: 2, RUNNING: 1, RETRY_WAIT: 0, WAITING_FOR_APPROVAL: 0,
+        PAUSED: 0, SUCCEEDED: 4, FAILED: 1, CANCELLED: 0,
+      },
       active: 3,
       terminal: 5,
     });
@@ -29,7 +32,12 @@ describe('BackgroundTaskService summary', () => {
     const groupBy = vi.fn().mockResolvedValue([]);
     const service = new BackgroundTaskService({ backgroundTask: { groupBy } } as unknown as PrismaClient);
     await expect(service.summary('creator-empty')).resolves.toEqual({
-      total: 0, byStatus: {}, active: 0, terminal: 0,
+      total: 0,
+      byStatus: {
+        QUEUED: 0, RUNNING: 0, RETRY_WAIT: 0, WAITING_FOR_APPROVAL: 0,
+        PAUSED: 0, SUCCEEDED: 0, FAILED: 0, CANCELLED: 0,
+      },
+      active: 0, terminal: 0,
     });
   });
 });
