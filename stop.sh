@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
-# Stop AIComp development processes started by start.sh.
-# Usage: bash stop.sh [--all]
+# Stop all AIComp development services: dashboard, orchestrator, PostgreSQL, and Redis.
+# Usage: bash stop.sh
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
 PID_FILE=".aicomp-dev.pid"
-STOP_ALL=false
-if [[ "${1:-}" == "--all" ]]; then
-  STOP_ALL=true
-elif [[ $# -gt 0 ]]; then
-  printf 'Penggunaan: bash stop.sh [--all]\n' >&2
-  exit 2
-fi
 
 terminate_tree() {
   local parent="$1"
@@ -29,7 +22,7 @@ terminate_tree() {
 if [[ -f "$PID_FILE" ]]; then
   PID="$(cat "$PID_FILE")"
   if [[ "$PID" =~ ^[0-9]+$ ]] && kill -0 "$PID" 2>/dev/null; then
-    printf '[stop] Menghentikan proses AIComp (PID %s)...\n' "$PID"
+    printf '[stop] Menghentikan proses dashboard dan orchestrator (PID %s)...\n' "$PID"
     terminate_tree "$PID"
     for _ in $(seq 1 10); do
       kill -0 "$PID" 2>/dev/null || break
@@ -38,21 +31,20 @@ if [[ -f "$PID_FILE" ]]; then
     kill -KILL "$PID" 2>/dev/null || true
     printf '[stop] Proses development dihentikan.\n'
   else
-    printf '[stop] PID lama/tidak aktif; tidak ada proses development yang tercatat berjalan.\n'
+    printf '[stop] PID lama/tidak aktif; proses development tidak tercatat berjalan.\n'
   fi
   rm -f "$PID_FILE"
 else
-  printf '[stop] File PID tidak ditemukan. Tidak ada proses start.sh yang tercatat.\n'
+  printf '[stop] File PID tidak ditemukan; lanjut menghentikan container database.\n'
 fi
 
-if [[ "$STOP_ALL" == true ]]; then
-  command -v docker >/dev/null 2>&1 || {
-    printf '[stop] Docker tidak ditemukan; database tidak dapat dihentikan.\n' >&2
-    exit 1
-  }
-  printf '[stop] Menghentikan container PostgreSQL dan Redis...\n'
-  docker compose stop postgres redis
-  printf '[stop] PostgreSQL dan Redis juga dihentikan.\n'
-else
-  printf '[stop] PostgreSQL dan Redis tetap berjalan. Gunakan bash stop.sh --all untuk menghentikannya juga.\n'
-fi
+command -v docker >/dev/null 2>&1 || {
+  printf '[stop] Docker tidak ditemukan; PostgreSQL dan Redis mungkin masih berjalan.\n' >&2
+  exit 1
+}
+
+printf '[stop] Menghentikan seluruh layanan AIComp di Docker Compose...\n'
+docker compose stop
+
+printf '[stop] Selesai. Dashboard, orchestrator, PostgreSQL, dan Redis sudah diminta berhenti.\n'
+printf '[stop] Data database tetap tersimpan di Docker volumes.\n'
