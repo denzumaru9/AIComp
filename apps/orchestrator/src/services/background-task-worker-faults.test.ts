@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { BackgroundTaskWorker } from './background-task-worker.js';
+
+const task = {
+  id: 'task-fault-injection',
+  creatorId: 'creator-fault',
+  leaseOwner: 'worker-fault',
+  leaseVersion: 11,
+  attempts: 1,
+  maxAttempts: 3,
+};
+
+describe('BackgroundTaskWorker fault handling', () => {
+  it('rejects completion after a database interruption and accepts a later recovered renewal', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new BackgroundTaskWorker({} as PrismaClient, 'worker-fault');
+      const renew = vi.spyOn(
+        worker as unknown as { renewLease: (value: typeof task) => Promise<boolean> },
+        'renewLease',
+      ).mockRejectedValueOnce(new Error('database temporarily unavailable'))
+        .mockResolvedValueOnce(true);
+
+      const execute = async () => {
+        let finish!: () => void;
+        const operation = new Promise<void>((resolve) => { finish = resolve; });
+        const run = (worker as unknown as {
+          withLeaseHeartbeat: <T>(value: typeof task, operation: () => Promise<T>) =>
+            Promise<{ leaseValid: boolean; result: T }>;
+        }).withLeaseHeartbeat(task, () => operation);
+        await vi.advanceTimersByTimeAsync(10_000);
+        finish();
+        return run;
+      };
+
+      await expect(execute()).resolves.toEqual({ leaseValid: false, result: undefined });
+      await expect(execute()).resolves.toEqual({ leaseValid: true, result: undefined });
+      expect(renew).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not report success when cancellation invalidates the running lease', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new BackgroundTaskWorker({} as PrismaClient, 'worker-fault');
+      const renew = vi.spyOn(
+        worker as unknown as { renewLease: (value: typeof task) => Promise<boolean> },
+        'renewLease',
+      ).mockResolvedValue(false);
+      let finish!: () => void;
+      const operation = new Promise<string>((resolve) => { finish = () => resolve('read-only check finished'); });
+      const run = (worker as unknown as {
+        withLeaseHeartbeat: <T>(value: typeof task, operation: () => Promise<T>) =>
+          Promise<{ leaseValid: boolean; result: T }>;
+      }).withLeaseHeartbeat(task, () => operation);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      finish();
+      await expect(run).resolves.toEqual({ leaseValid: false, result: 'read-only check finished' });
+      expect(renew).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
