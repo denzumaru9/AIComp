@@ -65,16 +65,17 @@ export class BackgroundTaskWorker {
     const task = await this.db.backgroundTask.findFirst({ where: { id: candidate.id, leaseOwner: this.workerId } });
     if (!task) return false;
 
-    const [permission, safety] = await Promise.all([
+    const [permission, safety, creator] = await Promise.all([
       this.db.creatorPermission.findUnique({ where: { creatorId_resource_action: {
         creatorId: task.creatorId, resource: 'background_task', action: 'manage' } }, select: { granted: true } }),
       this.db.creatorSafetyState.findUnique({ where: { creatorId: task.creatorId }, select: { emergencyStopped: true } }),
+      this.db.creator.findUnique({ where: { id: task.creatorId }, select: { disabledAt: true } }),
     ]);
-    if (!permission?.granted || safety?.emergencyStopped) {
+    if (!permission?.granted || safety?.emergencyStopped || !creator || creator.disabledAt) {
       await this.db.backgroundTask.updateMany({
         where: { id: task.id, status: 'RUNNING', leaseOwner: this.workerId, leaseVersion: task.leaseVersion },
         data: { status: 'PAUSED', leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
-          errorCode: safety?.emergencyStopped ? 'CREATOR_EMERGENCY_STOP' : 'PERMISSION_REVOKED' },
+          errorCode: safety?.emergencyStopped ? 'CREATOR_EMERGENCY_STOP' : !creator || creator.disabledAt ? 'CREATOR_DISABLED' : 'PERMISSION_REVOKED' },
       });
       await this.db.securityAuditLog.create({ data: { creatorId: task.creatorId, action: 'background_task.execution_blocked',
         outcome: 'denied', metadata: { taskId: task.id } } });
