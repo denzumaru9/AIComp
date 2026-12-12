@@ -30,8 +30,17 @@ export class BackgroundTaskService {
       || runAt.getTime() > now.getTime() + 30 * 24 * 60 * 60 * 1000) {
       throw new AuthError('runAt must be now or within the next 30 days', 400);
     }
+    const matchesRequest = (task: { type: string; title: string; runAt: Date }) =>
+      task.type === 'SYSTEM_HEALTH_CHECK'
+      && task.title === title.trim()
+      // An omitted runAt means "schedule immediately"; it is intentionally not
+      // compared with the newly computed current time on an idempotent replay.
+      && (body.runAt === undefined || task.runAt.getTime() === runAt.getTime());
     const existing = await this.db.backgroundTask.findFirst({ where: { creatorId, idempotencyKey } });
-    if (existing) return { task: existing, replayed: true };
+    if (existing) {
+      if (!matchesRequest(existing)) throw new AuthError('Idempotency-Key was already used for a different request', 409);
+      return { task: existing, replayed: true };
+    }
     try {
       return await this.db.$transaction(async (tx) => {
         const task = await tx.backgroundTask.create({
@@ -47,7 +56,10 @@ export class BackgroundTaskService {
         ? (error as { code?: unknown }).code : undefined;
       if (code === 'P2002' || code === 'P2034') {
         const raced = await this.db.backgroundTask.findFirst({ where: { creatorId, idempotencyKey } });
-        if (raced) return { task: raced, replayed: true };
+        if (raced) {
+          if (!matchesRequest(raced)) throw new AuthError('Idempotency-Key was already used for a different request', 409);
+          return { task: raced, replayed: true };
+        }
       }
       throw error;
     }
