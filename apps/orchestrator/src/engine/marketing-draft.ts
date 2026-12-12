@@ -13,7 +13,7 @@ export interface MarketingDraft {
   limitations: string[]; assemblerVersion: '1';
 }
 
-const SENSITIVE_TARGETING = /\b(religion|religious|race|racial|ethnicity|ethnic|political|politics|sex|gender|gender identity|sexual orientation|disability|disabled|medical condition|medical status|health condition|health status|diagnosis|mental health|pregnan|biometric|genetic|agama|suku|ras|etnis|politik|jenis kelamin|identitas gender|orientasi seksual|disabilitas|cacat|kondisi medis|status medis|kondisi kesehatan|status kesehatan|penyakit|diagnosis|kesehatan mental|hamil|kehamilan|biometrik|genetik)\b/i;
+const SENSITIVE_TARGETING = /\b(religion|religious|religious affiliation|race|racial|ethnicity|ethnic|political|politics|sex|gender|gender identity|sexual orientation|transgender|cisgender|disability|disabilities|disabled|medical condition|medical conditions|medical status|health condition|health conditions|health status|health statuses|diagnosis|mental health|pregnant|pregnancy|biometric|genetic|national origin|agama|suku|ras|etnis|politik|jenis kelamin|identitas gender|orientasi seksual|transgender|disabilitas|cacat|kondisi medis|status medis|kondisi kesehatan|status kesehatan|penyakit|diagnosis|kesehatan mental|hamil|kehamilan|biometrik|genetik|asal kebangsaan)\b/i;
 
 function containsSensitiveTargeting(value: string): boolean {
   // Treat common separators as spaces so punctuation cannot trivially split a protected trait.
