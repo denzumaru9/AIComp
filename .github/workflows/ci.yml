@@ -1,5 +1,7 @@
 name: AIComp CI
 
+# Phase 11 background-task runtime is verified by the same full workspace gate.
+
 on:
   push:
     branches: [main, "audit/**", "phase-5/**", "phase-6/**", "phase-7/**", "phase-8/**", "phase-9/**", "phase-11/**"]
