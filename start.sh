@@ -30,6 +30,12 @@ if [[ ! -f apps/orchestrator/.env ]]; then
   cp .env apps/orchestrator/.env
   log "Membuat apps/orchestrator/.env dari .env"
 fi
+
+ROOT_DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' .env | head -n 1)"
+ORCHESTRATOR_DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' apps/orchestrator/.env | head -n 1)"
+[[ -n "$ROOT_DATABASE_URL" ]] || fail "DATABASE_URL tidak ditemukan di .env."
+[[ -n "$ORCHESTRATOR_DATABASE_URL" ]] || fail "DATABASE_URL tidak ditemukan di apps/orchestrator/.env."
+[[ "$ROOT_DATABASE_URL" == "$ORCHESTRATOR_DATABASE_URL" ]] || fail "DATABASE_URL di .env dan apps/orchestrator/.env berbeda. Samakan keduanya agar migrasi dan aplikasi memakai database yang sama."
 if [[ ! -f apps/web/.env.local ]]; then
   [[ -f apps/web/.env.example ]] || fail "File apps/web/.env.example tidak ditemukan."
   cp apps/web/.env.example apps/web/.env.local
