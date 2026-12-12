@@ -1,85 +1,43 @@
 export type MarketingChannel = 'SOCIAL_POST' | 'EMAIL_DRAFT' | 'LANDING_PAGE_OUTLINE';
 export type BlueprintApproval = 'APPROVED_FOR_PLANNING' | 'NEEDS_REVIEW' | 'REJECTED' | 'INCOMPLETE' | 'ARCHIVED';
 
-export interface MarketingEvidence {
-  id: string;
-  excerpt: string;
-}
-
+export interface MarketingEvidence { id: string; excerpt: string; }
 export interface MarketingDraftInput {
-  blueprint: {
-    id: string;
-    status: BlueprintApproval;
-    title: string;
-    kind: 'PRODUCT' | 'SERVICE';
-    customerSegment: string;
-    problemStatement: string;
-    desiredOutcome: string;
-    evidenceSnapshot: unknown;
-  };
-  channel: MarketingChannel;
-  audienceHypothesis: string;
-  contentGoal: string;
-  creatorAssumptions?: string[];
+  blueprint: { id: string; status: BlueprintApproval; title: string; kind: 'PRODUCT' | 'SERVICE'; customerSegment: string; problemStatement: string; desiredOutcome: string; evidenceSnapshot: unknown; };
+  channel: MarketingChannel; audienceHypothesis: string; contentGoal: string; creatorAssumptions?: string[];
 }
-
 export interface MarketingDraft {
-  blueprintId: string;
-  channel: MarketingChannel;
-  audienceHypothesis: string;
-  contentGoal: string;
-  evidence: MarketingEvidence[];
-  creatorAssumptions: string[];
-  factualClaimPolicy: string;
-  draftOutline: string[];
-  reviewStatus: 'NEEDS_REVIEW';
-  missingInformation: string[];
-  limitations: string[];
-  assemblerVersion: '1';
+  blueprintId: string; channel: MarketingChannel; audienceHypothesis: string; contentGoal: string;
+  evidence: MarketingEvidence[]; creatorAssumptions: string[]; factualClaimPolicy: string;
+  draftOutline: string[]; reviewStatus: 'NEEDS_REVIEW'; missingInformation: string[];
+  limitations: string[]; assemblerVersion: '1';
 }
 
-const SENSITIVE_TARGETING = /\b(religion|religious|race|racial|ethnicity|ethnic|political|politics|sex|gender|gender identity|sexual orientation|disability|disabled|medical condition|health condition|diagnosis|mental health|pregnan|biometric|genetic|agama|suku|ras|etnis|politik|jenis kelamin|identitas gender|orientasi seksual|disabilitas|cacat|kondisi medis|kondisi kesehatan|penyakit|diagnosis|kesehatan mental|hamil|kehamilan|biometrik|genetik)\b/i;
+const SENSITIVE_TARGETING = /\\b(religion|religious|race|racial|ethnicity|ethnic|political|politics|sex|gender|gender identity|sexual orientation|disability|disabled|medical condition|medical status|health condition|health status|diagnosis|mental health|pregnan|biometric|genetic|agama|suku|ras|etnis|politik|jenis kelamin|identitas gender|orientasi seksual|disabilitas|cacat|kondisi medis|status medis|kondisi kesehatan|status kesehatan|penyakit|diagnosis|kesehatan mental|hamil|kehamilan|biometrik|genetik)\\b/i;
 
 function bounded(value: unknown, field: string, max: number): string {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
-    throw new TypeError(`${field} must be a non-empty string up to ${max} characters`);
-  }
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) throw new TypeError(`${field} must be a non-empty string up to ${max} characters`);
   return value.trim();
 }
 
-/**
- * Deterministic editorial draft assembler. It never invents proof or testimonials.
- * The evidence snapshot is copied verbatim as provenance, not treated as a guarantee.
- */
+/** Deterministic editorial draft assembler. It never invents proof or testimonials. */
 export function assembleMarketingDraft(input: MarketingDraftInput): MarketingDraft {
-  if (!input || typeof input !== 'object' || !input.blueprint || typeof input.blueprint !== 'object') {
-    throw new TypeError('blueprint is required');
-  }
+  if (!input || typeof input !== 'object' || !input.blueprint || typeof input.blueprint !== 'object') throw new TypeError('blueprint is required');
   const blueprint = input.blueprint;
   const blueprintId = bounded(blueprint.id, 'blueprint.id', 100);
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/.test(blueprintId)) throw new TypeError('blueprint.id is invalid');
-  if (blueprint.status !== 'APPROVED_FOR_PLANNING') {
-    throw new TypeError('blueprint must be APPROVED_FOR_PLANNING');
-  }
+  if (blueprint.status !== 'APPROVED_FOR_PLANNING') throw new TypeError('blueprint must be APPROVED_FOR_PLANNING');
   if (blueprint.kind !== 'PRODUCT' && blueprint.kind !== 'SERVICE') throw new TypeError('blueprint.kind is invalid');
   bounded(blueprint.title, 'blueprint.title', 120);
   bounded(blueprint.customerSegment, 'blueprint.customerSegment', 300);
   bounded(blueprint.problemStatement, 'blueprint.problemStatement', 2000);
   bounded(blueprint.desiredOutcome, 'blueprint.desiredOutcome', 2000);
-  if (!['SOCIAL_POST', 'EMAIL_DRAFT', 'LANDING_PAGE_OUTLINE'].includes(input.channel)) {
-    throw new TypeError('channel is invalid');
-  }
+  if (!['SOCIAL_POST', 'EMAIL_DRAFT', 'LANDING_PAGE_OUTLINE'].includes(input.channel)) throw new TypeError('channel is invalid');
   const audienceHypothesis = bounded(input.audienceHypothesis, 'audienceHypothesis', 300);
-  if (SENSITIVE_TARGETING.test(audienceHypothesis)) {
-    throw new TypeError('audienceHypothesis must not target sensitive or protected traits');
-  }
+  if (SENSITIVE_TARGETING.test(audienceHypothesis)) throw new TypeError('audienceHypothesis must not target sensitive or protected traits');
   const contentGoal = bounded(input.contentGoal, 'contentGoal', 300);
-  if (SENSITIVE_TARGETING.test(contentGoal)) {
-    throw new TypeError('contentGoal must not use sensitive or protected traits');
-  }
-  if (!Array.isArray(blueprint.evidenceSnapshot) || blueprint.evidenceSnapshot.length > 50) {
-    throw new TypeError('blueprint evidenceSnapshot must be an array of at most 50 items');
-  }
+  if (SENSITIVE_TARGETING.test(contentGoal)) throw new TypeError('contentGoal must not use sensitive or protected traits');
+  if (!Array.isArray(blueprint.evidenceSnapshot) || blueprint.evidenceSnapshot.length > 50) throw new TypeError('blueprint evidenceSnapshot must be an array of at most 50 items');
   const seen = new Set<string>();
   const evidence = blueprint.evidenceSnapshot.map((item: unknown) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new TypeError('evidence snapshot item is invalid');
@@ -92,23 +50,14 @@ export function assembleMarketingDraft(input: MarketingDraftInput): MarketingDra
   });
   if (evidence.length === 0) throw new TypeError('approved blueprint must contain at least one evidence excerpt');
   const assumptions = input.creatorAssumptions ?? [];
-  if (!Array.isArray(assumptions) || assumptions.length > 20) {
-    throw new TypeError('creatorAssumptions must contain at most 20 items');
-  }
+  if (!Array.isArray(assumptions) || assumptions.length > 20) throw new TypeError('creatorAssumptions must contain at most 20 items');
   const creatorAssumptions = assumptions.map((item) => {
     const assumption = bounded(item, 'creatorAssumption', 500);
-    if (SENSITIVE_TARGETING.test(assumption)) {
-      throw new TypeError('creatorAssumptions must not contain sensitive or protected-trait targeting');
-    }
+    if (SENSITIVE_TARGETING.test(assumption)) throw new TypeError('creatorAssumptions must not contain sensitive or protected-trait targeting');
     return assumption;
   });
   return {
-    blueprintId,
-    channel: input.channel,
-    audienceHypothesis,
-    contentGoal,
-    evidence,
-    creatorAssumptions,
+    blueprintId, channel: input.channel, audienceHypothesis, contentGoal, evidence, creatorAssumptions,
     factualClaimPolicy: 'Gunakan hanya kutipan bukti di bagian referensi; jangan mengubahnya menjadi klaim yang lebih kuat. Klaim lain harus dihapus atau diverifikasi manusia.',
     draftOutline: [
       `Pembuka: perkenalkan konteks kebutuhan ${blueprint.kind === 'PRODUCT' ? 'produk' : 'layanan'} tanpa menjanjikan hasil.`,
