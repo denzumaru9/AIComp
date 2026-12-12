@@ -132,3 +132,50 @@ All routes require dedicated `market_simulation:read` or `market_simulation:mana
 ## Current implementation status
 
 This document is a design addendum only. It does not mean the scheduler, data adapters, simulator, ledger, or reports have been implemented or tested.
+
+## Live market experience and learning extension (read-only)
+
+This extension gives Jarvis experience from current market conditions without granting order-placement authority. "Live" refers only to receiving and observing supported market data. It does not mean live trading.
+
+### Read-only market observation
+- Integrate only a documented provider endpoint/key scope that is explicitly read-only; do not accept trading permissions or wallet/broker secrets.
+- Store provider, instrument, event/observation timestamp, received timestamp, currency, data interval, and source identifier.
+- Detect stale, delayed, missing, duplicated, out-of-order, and inconsistent observations. Mark uncertainty; never silently fabricate or interpolate a tradable quote.
+- Respect provider terms, rate limits, market-data licensing, and availability. A provider outage pauses observation and is visible in the dashboard.
+- Keep a clear distinction between live observations, historical data, backtest data, and simulated values.
+
+### Decision journal and measurable experience
+For every forecast or simulated decision, persist:
+- immutable strategy/model version and configuration hash;
+- timestamped input-data references and freshness assessment;
+- prediction/hypothesis, direction or expected range where supported, confidence with calibration caveat, and concise rationale;
+- simulated intent (or HOLD), risk checks, and the reason for any skipped action;
+- evaluation horizon and later observed outcome;
+- error metrics, benchmark comparison, and whether the observation was excluded due to poor data quality.
+
+Do not rewrite past decisions after seeing the outcome. Corrections are new linked evaluation records. Report sample size and uncertainty; do not equate a high historical hit rate with future profitability. Learning changes must be versioned, tested against a held-out dataset, and remain pending review until accepted. No self-modification of production strategy, permissions, risk limits, or provider scopes.
+
+### Bounded self-recovery
+Jarvis may automatically recover only low-impact, reversible infrastructure failures:
+1. detect and classify the failure;
+2. stop the affected cycle and prevent duplicate side effects;
+3. retry read-only requests with bounded exponential backoff and jitter, respecting provider rate limits;
+4. refresh a read-only connection or restart an isolated worker where safe;
+5. verify data freshness, schema, service health, and idempotency before resuming;
+6. write a durable recovery event and notify the Creator.
+
+Default retry ceiling: 3 attempts per operation, then circuit-break and require human review. Never retry a non-idempotent operation blindly. If audit persistence fails, halt the affected workflow. Any change to records, permissions, secrets, provider scopes, strategy deployment, risk limits, or external side effects requires a separately authorized and reviewed process. Jarvis cannot grant itself permission, raise its own limits, erase audit history, or conceal a failed recovery.
+
+### Additional acceptance criteria
+12. Market observation adapters are read-only by construction and reject trading-capable credentials/scopes.
+13. Live observations are timestamped and distinguishable from historical and simulated data.
+14. Every forecast is immutable and traceable to exact input references and strategy version.
+15. Outcome evaluation is reproducible and reports sample size, uncertainty, and benchmark.
+16. No strategy/model update is promoted automatically; proposed changes require tests and review.
+17. Recovery retries are bounded, idempotent where possible, audited, and fail closed after the retry ceiling.
+18. Audit-write failure, stale data, provider throttling, and inconsistent timestamps stop the affected cycle safely.
+19. No order placement, amendment, cancellation, brokerage account access, wallet access, or fund movement is implemented.
+
+### Implementation status
+
+This extension is specification only. No live market-data adapter, decision journal, outcome evaluator, learning pipeline, scheduler, or self-recovery worker is claimed as implemented or tested. It does not authorize live orders.
