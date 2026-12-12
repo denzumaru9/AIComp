@@ -40,5 +40,7 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 
 
 ## Latest verification status
-- CI run `48848467934` passed on commit `428eb1f6451413871fd240e933dc54c0f2b53543`, before the migration refinements.
-- Migration refinements are committed in `d5a1d0610524a76b9a85721339d271808432934e`; the earlier deterministic-metadata checkpoint is `58396bd779d81a7c229a4f6a62cd59104079d602`. Neither refinement is covered by CI run `48848467934`. A fresh CI run on the final PR head is required.
+- CI run `48849312748` passed on the exact current PR head `c44e3a4353498e07a9cabdeb6109984fabcd5686`: Prisma generation/validation, workspace typecheck, database migrations, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
+- The run includes the deterministic duplicate-link survivor migration refinement. Earlier cancelled runs are not treated as verification.
+- The migration job applies the migration in the CI database. It does not by itself prove reconciliation against a production-like database containing legacy duplicate evidence rows; that data-bearing migration scenario remains an independent review/acceptance item.
+- PR remains Draft and unmerged. Independent code/security review and production deployment review are still outstanding.
