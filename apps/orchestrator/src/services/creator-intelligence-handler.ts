@@ -74,7 +74,7 @@ export function createCreatorIntelligenceHandler(
       const path = url.pathname;
       const isRead = method === 'GET';
       const isOpportunityRoute = path === '/creator/opportunities'
-        || /^\\/creator\\/opportunities\\/[^/]+(?:\\/review)?$/.test(path)
+        || /^\/creator\/opportunities\/[^/]+(?:\/review)?$/.test(path)
         || path === '/creator/opportunities/compare';
       const opportunityMutation = (path === '/creator/opportunities' && method === 'POST')
         || (/^\/creator\/opportunities\/[^/]+\/review$/.test(path) && method === 'PATCH')
