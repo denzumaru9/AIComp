@@ -116,9 +116,15 @@ export class ProductServiceBlueprintService {
       if (current.status === 'INCOMPLETE' || current.status === 'ARCHIVED') {
         throw new AuthError('Blueprint cannot be reviewed in its current state', 409);
       }
-      const updated = await tx.productServiceBlueprint.update({
-        where: { id }, data: { status, reviewNote: note, reviewedAt: new Date() },
+      const changed = await tx.productServiceBlueprint.updateMany({
+        where: { id, creatorId, status: { notIn: ['INCOMPLETE', 'ARCHIVED'] } },
+        data: { status, reviewNote: note, reviewedAt: new Date() },
       });
+      if (changed.count !== 1) {
+        throw new AuthError('Blueprint state changed; reload it before reviewing', 409);
+      }
+      const updated = await tx.productServiceBlueprint.findFirst({ where: { id, creatorId } });
+      if (!updated) throw new AuthError('Blueprint not found', 404);
       await tx.securityAuditLog.create({
         data: { creatorId, action: 'product_service_blueprint.review', outcome: 'success',
           metadata: { blueprintId: id, status } },
