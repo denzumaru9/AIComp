@@ -120,7 +120,7 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
 
   it('renews a live PostgreSQL lease and records its heartbeat atomically', async () => {
     const creator = await createCreator();
-    const previousExpiry = new Date(Date.now() + 60_000);
+    const previousExpiry = new Date(Date.now() + 5_000);
     const task = await createTask(creator.id, {
       status: 'RUNNING',
       attempts: 1,
