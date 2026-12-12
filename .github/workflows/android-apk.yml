@@ -1,0 +1,73 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aicomp-android-apk
+  cancel-in-progress: false
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require trusted production dashboard URL
+        env:
+          AICOMP_APP_URL: ${{ vars.AICOMP_APP_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AICOMP_APP_URL:-}" ]; then
+            echo "::error::Set the repository Actions variable AICOMP_APP_URL to the trusted production HTTPS dashboard URL."
+            exit 1
+          fi
+          node -e '
+            const u = new URL(process.env.AICOMP_APP_URL);
+            if (u.protocol !== "https:" || u.username || u.password ||
+                u.hostname === "localhost" || u.hostname === "127.0.0.1" ||
+                u.hostname.endsWith(".app.github.dev")) {
+              throw new Error("AICOMP_APP_URL must be a trusted production HTTPS URL.");
+            }
+            console.log("Trusted HTTPS dashboard URL validated.");
+          '
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install temporary Capacitor toolchain
+        working-directory: apps/web
+        run: npm install --no-save --package-lock=false @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
+
+      - name: Generate Android wrapper
+        working-directory: apps/web
+        env:
+          AICOMP_APP_URL: ${{ vars.AICOMP_APP_URL }}
+        run: npx cap add android
+
+      - name: Build debug APK
+        working-directory: apps/web/android
+        run: ./gradlew assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aicomp-android-debug
+          path: apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
