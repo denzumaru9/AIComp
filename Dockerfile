@@ -22,7 +22,9 @@ RUN corepack enable \
   && pnpm --filter @aicomp/web build
 
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
-RUN chmod +x /app/deploy/start.sh
+RUN chmod +x /app/deploy/start.sh \
+  && PORT=10000 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile \
+  && bash -n /app/deploy/start.sh
 
 EXPOSE 10000
 CMD ["/app/deploy/start.sh"]
