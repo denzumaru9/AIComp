@@ -6,8 +6,6 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
-PID_FILE=".aicomp-dev.pid"
-
 is_aicomp_dev_process() {
   local pid="$1"
   local command_line process_cwd
@@ -35,7 +33,7 @@ stop_process_from_file() {
   [[ -f "$pid_file" ]] || return 0
   pid="$(cat "$pid_file")"
   if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null && is_aicomp_dev_process "$pid"; then
-    printf '[stop] Menghentikan proses %s (PID %s)...\\n' "$pid_file" "$pid"
+    printf '[stop] Menghentikan proses %s (PID %s)...\n' "$pid_file" "$pid"
     signal_tree TERM "$pid"
     for _ in $(seq 1 10); do
       kill -0 "$pid" 2>/dev/null || break
@@ -44,9 +42,9 @@ stop_process_from_file() {
     if kill -0 "$pid" 2>/dev/null; then
       signal_tree KILL "$pid"
     fi
-    printf '[stop] Proses %s dihentikan.\\n' "$pid_file"
+    printf '[stop] Proses %s dihentikan.\n' "$pid_file"
   else
-    printf '[stop] PID di %s tidak aktif/tidak cocok; proses tersebut tidak disentuh.\\n' "$pid_file"
+    printf '[stop] PID di %s tidak aktif/tidak cocok; proses tersebut tidak disentuh.\n' "$pid_file"
   fi
   rm -f "$pid_file"
 }
