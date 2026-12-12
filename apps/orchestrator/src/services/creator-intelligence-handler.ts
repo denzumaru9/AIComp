@@ -78,8 +78,8 @@ export function createCreatorIntelligenceHandler(
       const path = url.pathname;
       const isRead = method === 'GET';
       const isMarketingDraftRoute = path === '/creator/marketing-drafts'
-        || /^\\/creator\\/marketing-drafts\\/[^/]+(?:\\/review)?$/.test(path)
-        || /^\\/creator\\/product-service-blueprints\\/[^/]+\\/marketing-drafts$/.test(path);
+        || /^\/creator\\/marketing-drafts\\/[^/]+(?:\\/review)?$/.test(path)
+        || /^\/creator\\/product-service-blueprints\\/[^/]+\\/marketing-drafts$/.test(path);
       if (isMarketingDraftRoute) {
         await auth.requirePermission(identity.creatorId, 'marketing_draft', isRead ? 'read' : 'manage');
       }
@@ -102,19 +102,19 @@ export function createCreatorIntelligenceHandler(
         send(res, 200, { drafts: await marketingDrafts.list(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
         return true;
       }
-      const marketingReview = path.match(/^\\/creator\\/marketing-drafts\\/([^/]+)\\/review$/);
+      const marketingReview = path.match(/^\/creator\\/marketing-drafts\\/([^/]+)\\/review$/);
       if (marketingReview && method === 'PATCH') {
         if (!marketingDrafts) throw new AuthError('Marketing draft service unavailable', 503);
         send(res, 200, { draft: await marketingDrafts.review(identity.creatorId, decodeURIComponent(marketingReview[1]!), await readBody(req)) });
         return true;
       }
-      const marketingItem = path.match(/^\\/creator\\/marketing-drafts\\/([^/]+)$/);
+      const marketingItem = path.match(/^\/creator\\/marketing-drafts\\/([^/]+)$/);
       if (marketingItem && method === 'GET') {
         if (!marketingDrafts) throw new AuthError('Marketing draft service unavailable', 503);
         send(res, 200, { draft: await marketingDrafts.get(identity.creatorId, decodeURIComponent(marketingItem[1]!)) });
         return true;
       }
-      const blueprintMarketing = path.match(/^\\/creator\\/product-service-blueprints\\/([^/]+)\\/marketing-drafts$/);
+      const blueprintMarketing = path.match(/^\/creator\\/product-service-blueprints\\/([^/]+)\\/marketing-drafts$/);
       if (blueprintMarketing && method === 'POST') {
         if (!marketingDrafts) throw new AuthError('Marketing draft service unavailable', 503);
         send(res, 201, { draft: await marketingDrafts.create(identity.creatorId, decodeURIComponent(blueprintMarketing[1]!), await readBody(req)) });
