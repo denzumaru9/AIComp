@@ -29,26 +29,30 @@ signal_tree() {
   kill "-$signal" "$parent" 2>/dev/null || true
 }
 
-if [[ -f "$PID_FILE" ]]; then
-  PID="$(cat "$PID_FILE")"
-  if [[ "$PID" =~ ^[0-9]+$ ]] && kill -0 "$PID" 2>/dev/null && is_aicomp_dev_process "$PID"; then
-    printf '[stop] Menghentikan proses dashboard dan orchestrator (PID %s)...\n' "$PID"
-    signal_tree TERM "$PID"
+stop_process_from_file() {
+  local pid_file="$1"
+  local pid
+  [[ -f "$pid_file" ]] || return 0
+  pid="$(cat "$pid_file")"
+  if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null && is_aicomp_dev_process "$pid"; then
+    printf '[stop] Menghentikan proses %s (PID %s)...\\n' "$pid_file" "$pid"
+    signal_tree TERM "$pid"
     for _ in $(seq 1 10); do
-      kill -0 "$PID" 2>/dev/null || break
+      kill -0 "$pid" 2>/dev/null || break
       sleep 1
     done
-    if kill -0 "$PID" 2>/dev/null; then
-      signal_tree KILL "$PID"
+    if kill -0 "$pid" 2>/dev/null; then
+      signal_tree KILL "$pid"
     fi
-    printf '[stop] Proses development dihentikan.\n'
+    printf '[stop] Proses %s dihentikan.\\n' "$pid_file"
   else
-    printf '[stop] PID tidak aktif atau tidak cocok dengan proses pnpm dev di folder AIComp; proses tersebut tidak disentuh.\n'
+    printf '[stop] PID di %s tidak aktif/tidak cocok; proses tersebut tidak disentuh.\\n' "$pid_file"
   fi
-  rm -f "$PID_FILE"
-else
-  printf '[stop] File PID tidak ditemukan; lanjut menghentikan container database.\n'
-fi
+  rm -f "$pid_file"
+}
+
+stop_process_from_file .aicomp-dev.pid
+stop_process_from_file .aicomp-worker.pid
 
 command -v docker >/dev/null 2>&1 || {
   printf '[stop] Docker tidak ditemukan; PostgreSQL dan Redis mungkin masih berjalan.\n' >&2
