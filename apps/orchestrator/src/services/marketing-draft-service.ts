@@ -132,6 +132,6 @@ export class MarketingDraftService {
           metadata: { draftId: id, status: reviewedStatus } },
       });
       return draft;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 }
