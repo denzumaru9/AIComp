@@ -9,9 +9,8 @@ on:
 permissions:
   contents: read
 
-# Keep only the newest verification for a branch/PR; obsolete queued runs waste runners.
 concurrency:
-  group: aicomp-ci-${{ github.workflow }}-${{ github.ref }}
+  group: aicomp-ci-\${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -96,7 +95,9 @@ jobs:
       - name: Smoke-test orchestrator health endpoint
         run: |
           set -euo pipefail
-          pnpm --filter @aicomp/orchestrator start > /tmp/aicomp-orchestrator.log 2>&1 &
+          # Launch the built entrypoint directly so the tracked PID is the
+          # actual Node process; killing a pnpm wrapper can leave port 4000 busy.
+          node apps/orchestrator/dist/index.js > /tmp/aicomp-orchestrator.log 2>&1 &
           orchestrator_pid=$!
           trap 'kill "$orchestrator_pid" 2>/dev/null || true; wait "$orchestrator_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
@@ -118,10 +119,10 @@ jobs:
 
       - name: Smoke-test complete Docker gateway runtime
         env:
-          DATABASE_URL: ${{ env.DATABASE_URL }}
-          REDIS_URL: ${{ env.REDIS_URL }}
-          AICOMP_AUTH_SECRET: ${{ env.AICOMP_AUTH_SECRET }}
-          AICOMP_HOOK_SECRET: ${{ env.AICOMP_HOOK_SECRET }}
+          DATABASE_URL: \${{ env.DATABASE_URL }}
+          REDIS_URL: \${{ env.REDIS_URL }}
+          AICOMP_AUTH_SECRET: \${{ env.AICOMP_AUTH_SECRET }}
+          AICOMP_HOOK_SECRET: \${{ env.AICOMP_HOOK_SECRET }}
         run: |
           set -euo pipefail
           container_id="$(docker run -d --network host \
