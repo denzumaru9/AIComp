@@ -82,6 +82,7 @@ export function createCreatorIntelligenceHandler(
         || /^\/creator\/product-service-blueprints\/[^/]+\/marketing-drafts$/.test(path);
       if (isMarketingDraftRoute) {
         await auth.requirePermission(identity.creatorId, 'marketing_draft', isRead ? 'read' : 'manage');
+        if (!isRead) await auth.assertNotEmergencyStopped(identity.creatorId);
       }
       const isBlueprintMarketingCreate = /^\/creator\/product-service-blueprints\/[^/]+\/marketing-drafts$/.test(path);
       const isBlueprintRoute = path === '/creator/product-service-blueprints'
