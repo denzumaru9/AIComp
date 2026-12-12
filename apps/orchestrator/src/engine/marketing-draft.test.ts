@@ -104,4 +104,23 @@ describe('marketing draft assembler', () => {
       ...base, blueprint: { ...base.blueprint, evidenceSnapshot: Array.from({ length: 51 }, (_, i) => ({ id: `e-${i}`, excerpt: 'Evidence' })) },
     })).toThrow(/at most 50/);
   });
+
+  it('rejects additional English sensitive-trait variants including pregnancy and gender identity terms', () => {
+    for (const phrase of [
+      'Target based on pregnant status',
+      'Target based on pregnancy status',
+      'Target based on transgender identity',
+      'Target based on cisgender identity',
+      'Target based on medical conditions',
+      'Target based on health conditions',
+      'Target based on disabilities',
+      'Target based on national origin',
+      'Target berdasarkan asal kebangsaan',
+    ]) {
+      expect(() => assembleMarketingDraft({
+        ...base, audienceHypothesis: phrase,
+      })).toThrow(/sensitive or protected traits/);
+    }
+  });
+
 });
