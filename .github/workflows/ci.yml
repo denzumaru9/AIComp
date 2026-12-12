@@ -93,6 +93,9 @@ jobs:
       - name: Build workspace
         run: pnpm build
 
+      - name: Build isolated background worker container
+        run: docker build -f apps/orchestrator/Dockerfile.worker -t aicomp-background-worker:ci .
+
       - name: Smoke-test orchestrator health endpoint
         run: |
           set -euo pipefail
