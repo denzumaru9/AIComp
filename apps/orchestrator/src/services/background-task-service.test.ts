@@ -145,6 +145,25 @@ describe('BackgroundTaskService', () => {
     expect(findMany).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects blank idempotency keys and non-string schedule values before database access', async () => {
+    const findFirst = vi.fn();
+    const db = { backgroundTask: { findFirst }, $transaction: vi.fn() };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+
+    for (const key of ['        ', 'short']) {
+      await expect(service.create('creator-a', {
+        type: 'SYSTEM_HEALTH_CHECK', title: 'Check',
+      }, key)).rejects.toMatchObject({ statusCode: 400 });
+    }
+    for (const runAt of [123, {}, [], null, '   ']) {
+      await expect(service.create('creator-a', {
+        type: 'SYSTEM_HEALTH_CHECK', title: 'Check', runAt,
+      }, 'health-check-schedule')).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
   it('does not expose another Creator task', async () => {
     const db = { backgroundTask: { findFirst: vi.fn().mockResolvedValue(null) } };
     const service = new BackgroundTaskService(db as unknown as PrismaClient);
