@@ -501,3 +501,102 @@ describe('background task lifecycle summary HTTP boundary', () => {
     expect(backgroundTasks.summary).toHaveBeenCalledWith('creator-authenticated');
   });
 });
+
+
+describe('background task HTTP boundary', () => {
+  let server: ReturnType<typeof createServer> | undefined;
+
+  afterEach(async () => {
+    if (server?.listening) await new Promise<void>((resolve, reject) => server!.close((error) => error ? reject(error) : resolve()));
+    server = undefined;
+  });
+
+  async function start(auth: CreatorAuthService, backgroundTasks: any) {
+    const handler = createCreatorIntelligenceHandler(
+      {} as PrismaClient, auth, {} as CreatorIntelligenceService,
+      undefined, undefined, undefined, undefined, undefined, backgroundTasks,
+    );
+    server = createServer((req, res) => {
+      void handler(req, res).then((handled) => {
+        if (!handled) { res.writeHead(404); res.end(); }
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+
+  function authWith(permission: 'read' | 'manage' | 'deny' = 'read') {
+    return {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockImplementation(async (_creatorId: string, _resource: string, action: string) => {
+        if (permission === 'deny' || (permission !== action && permission !== 'manage')) {
+          throw new AuthError('Forbidden', 403);
+        }
+      }),
+    } as unknown as CreatorAuthService;
+  }
+
+  it('lists and fetches tasks only within the authenticated Creator scope', async () => {
+    const auth = authWith('read');
+    const backgroundTasks = {
+      list: vi.fn().mockResolvedValue([{ id: 'task-a' }]),
+      get: vi.fn().mockResolvedValue({ id: 'task-a' }),
+    };
+    const base = await start(auth, backgroundTasks);
+    const list = await fetch(`${base}/creator/background-tasks?limit=7`, { headers: { Authorization: 'Bearer test' } });
+    const item = await fetch(`${base}/creator/background-tasks/task-a`, { headers: { Authorization: 'Bearer test' } });
+    expect(list.status).toBe(200);
+    expect(item.status).toBe(200);
+    expect(backgroundTasks.list).toHaveBeenCalledWith('creator-authenticated', 7);
+    expect(backgroundTasks.get).toHaveBeenCalledWith('creator-authenticated', 'task-a');
+  });
+
+  it('requires manage permission and an idempotency key before creating a task', async () => {
+    const auth = authWith('manage');
+    const backgroundTasks = { create: vi.fn().mockResolvedValue({ task: { id: 'task-a' }, replayed: false }) };
+    const base = await start(auth, backgroundTasks);
+    const missingKey = await fetch(`${base}/creator/background-tasks`, {
+      method: 'POST', headers: { Authorization: 'Bearer test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'SYSTEM_HEALTH_CHECK', title: 'Health' }),
+    });
+    expect(missingKey.status).toBe(400);
+    expect(backgroundTasks.create).not.toHaveBeenCalled();
+    const created = await fetch(`${base}/creator/background-tasks`, {
+      method: 'POST', headers: { Authorization: 'Bearer test', 'Content-Type': 'application/json', 'Idempotency-Key': 'key-1' },
+      body: JSON.stringify({ type: 'SYSTEM_HEALTH_CHECK', title: 'Health' }),
+    });
+    expect(created.status).toBe(201);
+    expect(backgroundTasks.create).toHaveBeenCalledWith('creator-authenticated', { type: 'SYSTEM_HEALTH_CHECK', title: 'Health' }, 'key-1');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'background_task', 'manage');
+  });
+
+  it.each(['pause', 'resume', 'cancel'] as const)('routes %s through manage permission and authenticated scope', async (action) => {
+    const auth = authWith('manage');
+    const backgroundTasks = { [action]: vi.fn().mockResolvedValue({ id: 'task-a', status: action.toUpperCase() }) };
+    const base = await start(auth, backgroundTasks);
+    const response = await fetch(`${base}/creator/background-tasks/task-a/${action}`, {
+      method: 'POST', headers: { Authorization: 'Bearer test' },
+    });
+    expect(response.status).toBe(200);
+    expect(backgroundTasks[action]).toHaveBeenCalledWith('creator-authenticated', 'task-a');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'background_task', 'manage');
+  });
+
+  it('denies task listing and mutations before invoking services when permissions are absent', async () => {
+    const auth = authWith('deny');
+    const backgroundTasks = { list: vi.fn(), create: vi.fn(), pause: vi.fn() };
+    const base = await start(auth, backgroundTasks);
+    const list = await fetch(`${base}/creator/background-tasks`, { headers: { Authorization: 'Bearer test' } });
+    const create = await fetch(`${base}/creator/background-tasks`, {
+      method: 'POST', headers: { Authorization: 'Bearer test', 'Content-Type': 'application/json', 'Idempotency-Key': 'key-1' },
+      body: JSON.stringify({ type: 'SYSTEM_HEALTH_CHECK', title: 'Health' }),
+    });
+    const pause = await fetch(`${base}/creator/background-tasks/task-a/pause`, {
+      method: 'POST', headers: { Authorization: 'Bearer test' },
+    });
+    expect([list.status, create.status, pause.status]).toEqual([403, 403, 403]);
+    expect(backgroundTasks.list).not.toHaveBeenCalled();
+    expect(backgroundTasks.create).not.toHaveBeenCalled();
+    expect(backgroundTasks.pause).not.toHaveBeenCalled();
+  });
+});
