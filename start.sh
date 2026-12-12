@@ -67,5 +67,20 @@ pnpm db:migrate
 
 log "Menjalankan dashboard dan orchestrator"
 log "Dashboard: http://localhost:3000 | Orchestrator: http://localhost:4000"
-log "Tekan Ctrl+C untuk menghentikan pnpm dev. Container database tetap berjalan."
-exec pnpm dev
+log "PID dicatat di .aicomp-dev.pid agar bisa dihentikan dengan bash stop.sh."
+
+pnpm dev &
+DEV_PID=$!
+printf '%s\n' "$DEV_PID" > .aicomp-dev.pid
+
+cleanup() {
+  log "Menghentikan proses development..."
+  if command -v pkill >/dev/null 2>&1; then
+    pkill -TERM -P "$DEV_PID" 2>/dev/null || true
+  fi
+  kill -TERM "$DEV_PID" 2>/dev/null || true
+  wait "$DEV_PID" 2>/dev/null || true
+  rm -f .aicomp-dev.pid
+}
+trap cleanup EXIT INT TERM
+wait "$DEV_PID"
