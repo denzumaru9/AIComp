@@ -81,6 +81,9 @@ jobs:
       - name: Apply database migrations for integration tests
         run: pnpm --filter @aicomp/orchestrator exec prisma migrate deploy
 
+      - name: Verify Phase 8 evidence deduplication against legacy data
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/phase8-evidence-dedup-migration-fixture.sql
+
       - name: Run orchestrator tests
         run: pnpm --filter @aicomp/orchestrator test
 
