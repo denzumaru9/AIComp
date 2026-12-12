@@ -4,7 +4,9 @@ import { AuthError } from '../security/creator-auth-service.js';
 import { ProductServiceBlueprintService } from './product-service-blueprint-service.js';
 
 function database() {
+  const opportunityRecord = { findFirst: vi.fn() };
   const tx = {
+    opportunityRecord,
     productServiceBlueprint: {
       create: vi.fn().mockResolvedValue({ id: 'blueprint-1', status: 'NEEDS_REVIEW' }),
       findFirst: vi.fn().mockResolvedValue({ id: 'blueprint-1', status: 'NEEDS_REVIEW' }),
@@ -14,7 +16,7 @@ function database() {
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
   };
   const db = {
-    opportunityRecord: { findFirst: vi.fn() },
+    opportunityRecord,
     productServiceBlueprint: tx.productServiceBlueprint,
     $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
   };
