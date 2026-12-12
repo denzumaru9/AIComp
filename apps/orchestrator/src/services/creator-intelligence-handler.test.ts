@@ -96,7 +96,7 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.authenticate).not.toHaveBeenCalled();
   });
 
-  it('exposes knowledge ingestion only through the authenticated Creator context', async () => {
+  it('rejects client-supplied Creator identity during knowledge ingestion', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
@@ -115,12 +115,8 @@ describe('creator intelligence HTTP boundary', () => {
       },
       body: JSON.stringify({ title: 'Notes', content: 'Creator supplied text', creatorId: 'attacker-id' }),
     });
-    expect(response.status).toBe(201);
-    expect(knowledge.createTextRecord).toHaveBeenCalledWith(
-      'creator-authenticated',
-      expect.objectContaining({ creatorId: 'attacker-id', title: 'Notes' }),
-      'request-123',
-    );
+    expect(response.status).toBe(400);
+    expect(knowledge.createTextRecord).not.toHaveBeenCalled();
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
   });
 
