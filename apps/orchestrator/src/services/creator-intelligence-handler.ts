@@ -8,6 +8,7 @@ import { KnowledgeResearchAssembler } from './knowledge-research-assembler.js';
 import { ProviderConnectionService } from './provider-connection-service.js';
 import { OpportunityService } from './opportunity-service.js';
 import { ProductServiceBlueprintService } from './product-service-blueprint-service.js';
+import { MarketingDraftService } from './marketing-draft-service.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -45,6 +46,7 @@ export function createCreatorIntelligenceHandler(
   providerConnections?: ProviderConnectionService,
   opportunities?: OpportunityService,
   productBlueprints?: ProductServiceBlueprintService,
+  marketingDrafts?: MarketingDraftService,
 ) {
   const multidisciplinaryReasoner = new MultidisciplinaryReasoner();
   const researchAssembler = new KnowledgeResearchAssembler();
@@ -75,6 +77,12 @@ export function createCreatorIntelligenceHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const isRead = method === 'GET';
+      const isMarketingDraftRoute = path === '/creator/marketing-drafts'
+        || /^\\/creator\\/marketing-drafts\\/[^/]+(?:\\/review)?$/.test(path)
+        || /^\\/creator\\/product-service-blueprints\\/[^/]+\\/marketing-drafts$/.test(path);
+      if (isMarketingDraftRoute) {
+        await auth.requirePermission(identity.creatorId, 'marketing_draft', isRead ? 'read' : 'manage');
+      }
       const isBlueprintRoute = path === '/creator/product-service-blueprints'
         || /^\/creator\/product-service-blueprints\/[^/]+(?:\/review)?$/.test(path)
         || /^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path);
@@ -87,6 +95,30 @@ export function createCreatorIntelligenceHandler(
       }
       if (!path.startsWith('/creator/integrations/')) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
+      }
+
+      if (path === '/creator/marketing-drafts' && method === 'GET') {
+        if (!marketingDrafts) throw new AuthError('Marketing draft service unavailable', 503);
+        send(res, 200, { drafts: await marketingDrafts.list(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
+        return true;
+      }
+      const marketingReview = path.match(/^\\/creator\\/marketing-drafts\\/([^/]+)\\/review$/);
+      if (marketingReview && method === 'PATCH') {
+        if (!marketingDrafts) throw new AuthError('Marketing draft service unavailable', 503);
+        send(res, 200, { draft: await marketingDrafts.review(identity.creatorId, decodeURIComponent(marketingReview[1]!), await readBody(req)) });
+        return true;
+      }
+      const marketingItem = path.match(/^\\/creator\\/marketing-drafts\\/([^/]+)$/);
+      if (marketingItem && method === 'GET') {
+        if (!marketingDrafts) throw new AuthError('Marketing draft service unavailable', 503);
+        send(res, 200, { draft: await marketingDrafts.get(identity.creatorId, decodeURIComponent(marketingItem[1]!)) });
+        return true;
+      }
+      const blueprintMarketing = path.match(/^\\/creator\\/product-service-blueprints\\/([^/]+)\\/marketing-drafts$/);
+      if (blueprintMarketing && method === 'POST') {
+        if (!marketingDrafts) throw new AuthError('Marketing draft service unavailable', 503);
+        send(res, 201, { draft: await marketingDrafts.create(identity.creatorId, decodeURIComponent(blueprintMarketing[1]!), await readBody(req)) });
+        return true;
       }
 
       if (path === '/creator/product-service-blueprints' && method === 'GET') {
