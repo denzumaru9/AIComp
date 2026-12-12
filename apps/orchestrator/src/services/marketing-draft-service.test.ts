@@ -14,6 +14,7 @@ describe('MarketingDraftService', () => {
   it('creates a Creator-scoped NEEDS_REVIEW draft and audit record in a serializable transaction', async () => {
     const created = { id: 'draft-a', creatorId: 'creator-a', status: 'NEEDS_REVIEW' };
     const tx = {
+      creatorSafetyState: { findUnique: vi.fn().mockResolvedValue(null) },
       productServiceBlueprint: { findFirst: vi.fn().mockResolvedValue(blueprint) },
       marketingDraft: { create: vi.fn().mockResolvedValue(created) },
       securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
@@ -75,6 +76,7 @@ describe('MarketingDraftService', () => {
 
   it('uses a conditional state transition and refuses a concurrent review', async () => {
     const tx = {
+      creatorSafetyState: { findUnique: vi.fn().mockResolvedValue(null) },
       marketingDraft: {
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         findFirst: vi.fn().mockResolvedValue({ id: 'draft-a' }),
@@ -89,4 +91,37 @@ describe('MarketingDraftService', () => {
     }));
     expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
   });
+
+  it('blocks draft creation when emergency stop becomes active before the transaction', async () => {
+    const tx = {
+      creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: true }) },
+      productServiceBlueprint: { findFirst: vi.fn().mockResolvedValue(blueprint) },
+      marketingDraft: { create: vi.fn() },
+      securityAuditLog: { create: vi.fn() },
+    };
+    const db = {
+      productServiceBlueprint: { findFirst: vi.fn().mockResolvedValue(blueprint) },
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const service = new MarketingDraftService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', 'blueprint-a', {
+      channel: 'SOCIAL_POST', audienceHypothesis: 'Pemilik hewan', contentGoal: 'Jelaskan layanan',
+    })).rejects.toMatchObject({ statusCode: 423 });
+    expect(tx.marketingDraft.create).not.toHaveBeenCalled();
+    expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('blocks draft review when emergency stop becomes active before the transaction', async () => {
+    const tx = {
+      creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: true }) },
+      marketingDraft: { updateMany: vi.fn(), findFirst: vi.fn() },
+      securityAuditLog: { create: vi.fn() },
+    };
+    const db = { $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)) };
+    const service = new MarketingDraftService(db as unknown as PrismaClient);
+    await expect(service.review('creator-a', 'draft-a', { status: 'APPROVED' })).rejects.toMatchObject({ statusCode: 423 });
+    expect(tx.marketingDraft.updateMany).not.toHaveBeenCalled();
+    expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
 });
