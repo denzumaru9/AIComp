@@ -32,6 +32,8 @@ const DEFAULT_PERMISSIONS = [
   ['opportunity', 'manage'],
   ['product_service_blueprint', 'read'],
   ['product_service_blueprint', 'manage'],
+  ['marketing_draft', 'read'],
+  ['marketing_draft', 'manage'],
 ] as const;
 
 export interface SafeCreator {
@@ -440,6 +442,7 @@ export class CreatorAuthService {
     const allowed = new Set([
       'assistant:chat', 'session:create', 'session:read', 'session:write', 'session:stop', 'security:manage',
       'creator_context:read', 'creator_context:manage', 'integration:read', 'integration:manage', 'opportunity:read', 'opportunity:manage', 'product_service_blueprint:read', 'product_service_blueprint:manage',
+      'marketing_draft:read', 'marketing_draft:manage',
     ]);
     const key = `${resource}:${action}`;
     if (!allowed.has(key)) throw new AuthError('Unknown permission', 400);

@@ -15,8 +15,8 @@ describe('creator intelligence HTTP boundary', () => {
     server = undefined;
   });
 
-  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any, providerConnections?: any, opportunities?: any, productBlueprints?: any) {
-    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge, providerConnections, opportunities, productBlueprints);
+  async function start(auth: CreatorAuthService, service: CreatorIntelligenceService, knowledge?: any, providerConnections?: any, opportunities?: any, productBlueprints?: any, marketingDrafts?: any) {
+    const handler = createCreatorIntelligenceHandler({} as PrismaClient, auth, service, knowledge, providerConnections, opportunities, productBlueprints, marketingDrafts);
     server = createServer((req, res) => {
       void handler(req, res).then((handled) => {
         if (!handled) { res.writeHead(404); res.end(); }
@@ -58,6 +58,60 @@ describe('creator intelligence HTTP boundary', () => {
     expect(service.buildContext).toHaveBeenCalledWith('creator-a');
   });
 
+  it('uses dedicated marketing permissions without requiring broad creator_context access', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { list: vi.fn().mockResolvedValue([{ id: 'draft-a' }]) };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/marketing-drafts`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(marketingDrafts.list).toHaveBeenCalledWith('creator-a', 20);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'read');
+    expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'read');
+  });
+
+  it('requires blueprint read access when creating a marketing draft from a blueprint', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { create: vi.fn().mockResolvedValue({ id: 'draft-a' }) };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/product-service-blueprints/blueprint-a/marketing-drafts`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'SOCIAL_POST', audienceHypothesis: 'Audience', contentGoal: 'Explain service' }),
+    });
+    expect(response.status).toBe(201);
+    expect(marketingDrafts.create).toHaveBeenCalledWith('creator-a', 'blueprint-a', expect.any(Object));
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'manage');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'product_service_blueprint', 'read');
+    expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'manage');
+  });
+
+  it('blocks marketing draft mutations when the Creator emergency stop is active', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockRejectedValue(new AuthError('Emergency stop is active', 423)),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { create: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/product-service-blueprints/blueprint-a/marketing-drafts`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'SOCIAL_POST', audienceHypothesis: 'Audience', contentGoal: 'Explain service' }),
+    });
+    expect(response.status).toBe(423);
+    expect(auth.assertNotEmergencyStopped).toHaveBeenCalledWith('creator-a');
+    expect(marketingDrafts.create).not.toHaveBeenCalled();
+  });
+
   it('rejects unauthenticated requests before checking Creator permissions', async () => {
     const auth = {
       authenticate: vi.fn().mockRejectedValue(new AuthError('Unauthorized', 401)),
@@ -94,6 +148,49 @@ describe('creator intelligence HTTP boundary', () => {
     const response = await fetch(`${base}/creator/profile`, { headers: { Origin: 'https://untrusted.example' } });
     expect(response.status).toBe(403);
     expect(auth.authenticate).not.toHaveBeenCalled();
+  });
+
+  it('requires an Origin header for production mutations before authentication', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('AICOMP_WEB_ORIGIN', 'https://app.example');
+    const auth = { authenticate: vi.fn(), requirePermission: vi.fn() } as unknown as CreatorAuthService;
+    const service = { updateProfile: vi.fn() } as unknown as CreatorIntelligenceService;
+    const base = await start(auth, service);
+    const response = await fetch(`${base}/creator/profile`, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Creator' }),
+    });
+    expect(response.status).toBe(403);
+    expect(auth.authenticate).not.toHaveBeenCalled();
+    expect(service.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('allows production mutations only from the configured web origin', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('AICOMP_WEB_ORIGIN', 'https://app.example');
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const service = { updateProfile: vi.fn().mockResolvedValue({ creatorId: 'creator-a' }) } as unknown as CreatorIntelligenceService;
+    const base = await start(auth, service);
+    const denied = await fetch(`${base}/creator/profile`, {
+      method: 'PUT',
+      headers: { Origin: 'https://attacker.example', Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Creator' }),
+    });
+    expect(denied.status).toBe(403);
+    expect(auth.authenticate).not.toHaveBeenCalled();
+
+    const allowed = await fetch(`${base}/creator/profile`, {
+      method: 'PUT',
+      headers: { Origin: 'https://app.example', Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Creator' }),
+    });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe('https://app.example');
+    expect(service.updateProfile).toHaveBeenCalledWith('creator-a', { displayName: 'Creator' });
   });
 
   it('exposes knowledge ingestion only through the authenticated Creator context', async () => {
@@ -393,6 +490,7 @@ describe('creator intelligence HTTP boundary', () => {
     expect(await response.json()).toEqual({ opportunity: { id: 'opp-a', reviewStatus: 'REVIEWED' } });
     expect(opportunities.review).toHaveBeenCalledWith('creator-authenticated', 'opp-a', { status: 'REVIEWED', note: 'Checked manually.' });
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'opportunity', 'manage');
+    expect(auth.assertNotEmergencyStopped).toHaveBeenCalledWith('creator-authenticated');
   });
 
   it('exposes Creator-scoped read-only opportunity comparison', async () => {
@@ -414,7 +512,7 @@ describe('creator intelligence HTTP boundary', () => {
   });
 
 
-  it('requires the dedicated blueprint read permission before listing', async () => {
+  it('requires only dedicated blueprint read permission before listing', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
@@ -426,9 +524,45 @@ describe('creator intelligence HTTP boundary', () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ blueprints: [{ id: 'blueprint-a' }] });
-    expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-a', 'product_service_blueprint', 'read');
+    expect(auth.requirePermission).toHaveBeenCalledTimes(1);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'product_service_blueprint', 'read');
+    expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'read');
     expect(productBlueprints.list).toHaveBeenCalledWith('creator-a', 20);
   });
+
+
+  it('requires only dedicated marketing-draft read permission before listing drafts', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { list: vi.fn().mockResolvedValue([{ id: 'draft-a' }]) };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/marketing-drafts`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(auth.requirePermission).toHaveBeenCalledTimes(1);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'read');
+    expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'read');
+    expect(marketingDrafts.list).toHaveBeenCalledWith('creator-a', 20);
+  });
+
+  it('denies marketing-draft access before calling the service when dedicated permission is absent', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockRejectedValue(new AuthError('Forbidden', 403)),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { list: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/marketing-drafts`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(403);
+    expect(marketingDrafts.list).not.toHaveBeenCalled();
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'read');
+  });
+
 
   it('blocks blueprint creation when the Creator emergency stop is active', async () => {
     const auth = {
@@ -446,7 +580,6 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(423);
     expect(productBlueprints.create).not.toHaveBeenCalled();
   });
-
 
   it('rejects opportunity reads without the dedicated opportunity permission', async () => {
     const auth = {

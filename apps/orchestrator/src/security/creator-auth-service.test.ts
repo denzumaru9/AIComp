@@ -106,12 +106,13 @@ describe('CreatorAuthService', () => {
     const { db, tx } = makeDb();
     const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
     await service.updatePermission('creator-1', 'session', 'create', false);
+    await service.updatePermission('creator-1', 'opportunity', 'read', false);
     await service.updatePermission('creator-1', 'opportunity', 'manage', false);
-    expect(tx.creatorPermission.upsert).toHaveBeenCalledTimes(2);
-    expect(tx.creatorPermission.upsert).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: { creatorId_resource_action: { creatorId: 'creator-1', resource: 'opportunity', action: 'manage' } },
-      update: { granted: false },
-    }));
+    await service.updatePermission('creator-1', 'product_service_blueprint', 'read', false);
+    await service.updatePermission('creator-1', 'product_service_blueprint', 'manage', false);
+    await service.updatePermission('creator-1', 'marketing_draft', 'read', false);
+    await service.updatePermission('creator-1', 'marketing_draft', 'manage', false);
+    expect(tx.creatorPermission.upsert).toHaveBeenCalledTimes(7);
     await expect(service.updatePermission('creator-1', 'security', 'manage', false))
       .rejects.toMatchObject({ statusCode: 400 });
   });
@@ -122,9 +123,12 @@ describe('CreatorAuthService', () => {
     tx.securityAuditLog.create.mockRejectedValueOnce(new Error('audit store unavailable'));
     await expect(service.updatePermission('creator-1', 'opportunity', 'manage', false))
       .rejects.toThrow('audit store unavailable');
-    expect(tx.creatorPermission.upsert).toHaveBeenCalled();
+    expect(tx.creatorPermission.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { creatorId_resource_action: { creatorId: 'creator-1', resource: 'opportunity', action: 'manage' } },
+      update: { granted: false },
+    }));
     expect(tx.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ action: 'creator.permission.update' }),
+      data: expect.objectContaining({ creatorId: 'creator-1', action: 'creator.permission.update' }),
     }));
   });
 

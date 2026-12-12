@@ -39,6 +39,7 @@ model Creator {
   knowledgeChunks KnowledgeChunk[]
   opportunities OpportunityRecord[]
   productServiceBlueprints ProductServiceBlueprint[]
+  marketingDrafts MarketingDraft[]
   opportunityEvidenceReferences OpportunityEvidenceReference[]
   evidenceReferences EvidenceReference[]
   ingestionJobs KnowledgeIngestionJob[]
@@ -679,8 +680,47 @@ model ProductServiceBlueprint {
   reviewedAt          DateTime?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
+  marketingDrafts     MarketingDraft[]
 
   @@unique([id, creatorId])
   @@index([creatorId, status, updatedAt])
   @@index([opportunityId, creatorId, createdAt])
+}
+
+
+enum MarketingDraftChannel {
+  SOCIAL_POST
+  EMAIL_DRAFT
+  LANDING_PAGE_OUTLINE
+}
+
+enum MarketingDraftStatus {
+  NEEDS_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model MarketingDraft {
+  id                 String   @id @default(cuid())
+  creatorId          String
+  creator            Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  blueprintId       String
+  blueprint          ProductServiceBlueprint @relation(fields: [blueprintId, creatorId], references: [id, creatorId], onDelete: Cascade)
+  channel            MarketingDraftChannel
+  audienceHypothesis String   @db.VarChar(300)
+  contentGoal        String   @db.VarChar(300)
+  evidenceSnapshot   Json
+  creatorAssumptions String[]
+  draftOutline       String[]
+  factualClaimPolicy String   @db.Text
+  assemblerVersion  String   @default("1")
+  status             MarketingDraftStatus @default(NEEDS_REVIEW)
+  reviewNote         String?  @db.Text
+  reviewedAt         DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([id, creatorId])
+  @@index([creatorId, status, updatedAt])
+  @@index([blueprintId, creatorId, createdAt])
 }

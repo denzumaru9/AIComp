@@ -7,6 +7,7 @@ import { KnowledgeService } from './services/knowledge-service.js';
 import { ProviderConnectionService } from './services/provider-connection-service.js';
 import { OpportunityService } from './services/opportunity-service.js';
 import { ProductServiceBlueprintService } from './services/product-service-blueprint-service.js';
+import { MarketingDraftService } from './services/marketing-draft-service.js';
 import { createCreatorIntelligenceHandler } from './services/creator-intelligence-handler.js';
 import { loadConfig } from './config.js';
 import { getDb, disconnectDb } from './services/db-service.js';
@@ -47,7 +48,8 @@ async function main() {
   const providerConnectionService = new ProviderConnectionService(db);
   const opportunityService = new OpportunityService(db);
   const productBlueprintService = new ProductServiceBlueprintService(db);
-  const creatorIntelligenceHandler = createCreatorIntelligenceHandler(db, authService, creatorIntelligence, knowledgeService, providerConnectionService, opportunityService, productBlueprintService);
+  const marketingDraftService = new MarketingDraftService(db);
+  const creatorIntelligenceHandler = createCreatorIntelligenceHandler(db, authService, creatorIntelligence, knowledgeService, providerConnectionService, opportunityService, productBlueprintService, marketingDraftService);
   const hookReceiver = new HookReceiver(eventBus, hookSecret);
   hookReceiver.setDb(db);
   const fileWatcher = new FileWatcher(eventBus);
