@@ -22,10 +22,6 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - Every assessment returns its evidence references and explicit limitations.
 - The supplied demand count, fit, readiness, and qualitative revenue potential remain inputs that require human substantiation; linked/current/approved provenance does not establish that a claim is true.
 
-## Verification checkpoint
-- CI run `48848467934` passed on exact PR head `428eb1f6451413871fd240e933dc54c0f2b53543`: Prisma generation and validation, workspace typecheck, integration migrations, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
-- This run verifies evidence deduplication and opportunity detail freshness visibility as implemented at that head. A subsequent migration refinement makes duplicate review metadata aggregation deterministic and requires a new CI run.
-
 ## Deliberate limitations
 - This is deterministic triage, not generative AI, live market research, a revenue forecast, or a guarantee of income.
 - No external market data ingestion, CRM integration, customer outreach, pricing recommendation, financial decision, or automated business action.
@@ -34,13 +30,13 @@ Provide a transparent, evidence-bounded way to triage business opportunity candi
 - No dashboard UI.
 - Human review must validate the underlying evidence and all scoring inputs before acting on an opportunity.
 
+## Latest verification status
+- CI run `48912681782` passed on exact PR head `6417d8d7fb3a89a66080739ea9eb54eba53f252f`: Prisma generation/validation, workspace typecheck, clean database migrations, the data-bearing legacy deduplication fixture, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
+- The migration fixture exercises both cases: an opportunity already linked to the canonical evidence row, and an opportunity with only duplicate links that requires promotion of a deterministic survivor. It asserts that canonical review metadata remains intact and that the promoted link receives the expected review label/note.
+- The CI workflow now runs on pushes to `phase-8/**` as well as pull requests targeting configured phase branches.
+- The fixture uses a disposable CI PostgreSQL database with representative synthetic legacy rows. It does not replace an explicit review of real production data before any production migration.
+- PR remains Draft and unmerged. Independent code/security review and production HTTPS/proxy/deployment review are still outstanding.
+
 ## Next targets
 1. Add a safe, explicit evidence refresh workflow only when a supported source revalidation mechanism exists; current detail reads intentionally do not claim to refresh external sources.
 2. Integrate external market/customer sources only behind Phase 7 authorization and explicit consent.
-
-
-## Latest verification status
-- CI run `48849312748` passed on the exact current PR head `c44e3a4353498e07a9cabdeb6109984fabcd5686`: Prisma generation/validation, workspace typecheck, database migrations, Orchestrator tests, workspace build, and mock health smoke test all succeeded.
-- The run includes the deterministic duplicate-link survivor migration refinement. Earlier cancelled runs are not treated as verification.
-- The migration job applies the migration in the CI database. It does not by itself prove reconciliation against a production-like database containing legacy duplicate evidence rows; that data-bearing migration scenario remains an independent review/acceptance item.
-- PR remains Draft and unmerged. Independent code/security review and production deployment review are still outstanding.
