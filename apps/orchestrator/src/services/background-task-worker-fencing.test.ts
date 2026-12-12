@@ -103,3 +103,72 @@ describe('BackgroundTaskWorker fencing under lease takeover', () => {
   });
 
 });
+
+describe('BackgroundTaskWorker lease heartbeat', () => {
+  it('renews only the current unexpired lease and audits the heartbeat atomically', async () => {
+    const task = {
+      id: 'task-heartbeat', creatorId: 'creator-a', leaseOwner: 'worker-a',
+      leaseVersion: 8, attempts: 1, maxAttempts: 3,
+    };
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const tx = {
+      backgroundTask: { updateMany },
+      securityAuditLog: { create: auditCreate },
+    };
+    const db = {
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>, options: unknown) => {
+        expect(options).toEqual({ isolationLevel: 'Serializable' });
+        return callback(tx);
+      }),
+    };
+    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-a');
+    const renew = (worker as unknown as {
+      renewLease: (value: typeof task) => Promise<boolean>;
+    }).renewLease.bind(worker);
+
+    await expect(renew(task)).resolves.toBe(true);
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: task.id, creatorId: task.creatorId, status: 'RUNNING',
+        leaseOwner: task.leaseOwner, leaseVersion: task.leaseVersion,
+        leaseExpiresAt: expect.objectContaining({ gt: expect.any(Date) }),
+      }),
+      data: expect.objectContaining({
+        heartbeatAt: expect.any(Date),
+        leaseExpiresAt: expect.any(Date),
+      }),
+    }));
+    expect(auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        creatorId: task.creatorId,
+        action: 'background_task.heartbeat',
+        outcome: 'success',
+        metadata: { taskId: task.id, leaseVersion: task.leaseVersion },
+      }),
+    }));
+  });
+
+  it('does not audit or renew after the fencing token has changed', async () => {
+    const task = {
+      id: 'task-heartbeat-stale', creatorId: 'creator-a', leaseOwner: 'worker-old',
+      leaseVersion: 3, attempts: 1, maxAttempts: 3,
+    };
+    const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+    const auditCreate = vi.fn();
+    const tx = {
+      backgroundTask: { updateMany },
+      securityAuditLog: { create: auditCreate },
+    };
+    const db = {
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-old');
+    const renew = (worker as unknown as {
+      renewLease: (value: typeof task) => Promise<boolean>;
+    }).renewLease.bind(worker);
+
+    await expect(renew(task)).resolves.toBe(false);
+    expect(auditCreate).not.toHaveBeenCalled();
+  });
+});
