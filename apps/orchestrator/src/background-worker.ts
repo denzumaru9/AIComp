@@ -2,15 +2,10 @@ import { loadBackgroundWorkerConfig } from './config.js';
 import { disconnectDb, getDb } from './services/db-service.js';
 import { BackgroundTaskWorker } from './services/background-task-worker.js';
 import { InMemoryBackgroundTaskMetrics } from './services/background-task-metrics.js';
+import { installStartupSignalLatch } from './services/startup-signal-latch.js';
 
 async function main() {
-  // Preserve termination requests received before the worker can drain cleanly.
-  let shutdownRequested: string | undefined;
-  const startupSignalHandler = (signal: string) => { shutdownRequested ??= signal; };
-  const onSigtermDuringStartup = () => startupSignalHandler('SIGTERM');
-  const onSigintDuringStartup = () => startupSignalHandler('SIGINT');
-  process.on('SIGTERM', onSigtermDuringStartup);
-  process.on('SIGINT', onSigintDuringStartup);
+  const signalLatch = installStartupSignalLatch();
 
   const config = loadBackgroundWorkerConfig();
   const db = getDb();
@@ -39,11 +34,8 @@ async function main() {
     }
   };
 
-  process.off('SIGTERM', onSigtermDuringStartup);
-  process.off('SIGINT', onSigintDuringStartup);
-  process.on('SIGTERM', () => void shutdown('SIGTERM'));
-  process.on('SIGINT', () => void shutdown('SIGINT'));
-  if (shutdownRequested) void shutdown(shutdownRequested);
+  const startupSignal = signalLatch.activate((signal) => void shutdown(signal));
+  if (startupSignal) void shutdown(startupSignal);
 }
 
 main().catch(async (error) => {
