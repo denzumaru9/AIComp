@@ -1,14 +1,14 @@
-import { loadConfig } from './config.js';
+import { loadBackgroundWorkerConfig } from './config.js';
 import { disconnectDb, getDb } from './services/db-service.js';
 import { BackgroundTaskWorker } from './services/background-task-worker.js';
 
 async function main() {
-  loadConfig();
+  const config = loadBackgroundWorkerConfig();
   const db = getDb();
   await db.$queryRaw`SELECT 1`;
   console.log('[AIComp] Background worker database connection ready');
 
-  const worker = new BackgroundTaskWorker(db, process.env.AICOMP_BACKGROUND_WORKER_ID
+  const worker = new BackgroundTaskWorker(db, config.AICOMP_BACKGROUND_WORKER_ID
     || `worker-${process.pid}`);
   worker.start();
 
