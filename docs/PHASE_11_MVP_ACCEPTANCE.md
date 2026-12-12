@@ -77,3 +77,11 @@ The dashboard surface is implemented in the Phase 11 runtime branch. Its final a
 - The dashboard panel applies the corresponding combined permission gates before rendering task history or management controls.
 - The worker independently rechecks both management permissions, Creator disabled state, and Emergency Stop before execution and in the audited completion transaction.
 - This was a source-level consistency review, not an independent security audit or live authenticated UI/API acceptance test.
+
+
+## Combined permission regression test — 2026-12-12
+
+- Added an HTTP-boundary regression test proving the task summary route is denied before service access when `creator_context:read` is missing, even when the dedicated task permission succeeds.
+- The successful summary route test now asserts both permission checks and their order.
+- Implementation/test head `2c2451b41bed64db3de5922d2b1399bef7268347` passed push CI `48981885045` and pull-request CI `48981889967`; both completed all 24 job steps successfully.
+- The new regression test is automated boundary coverage; it does not replace the deferred authenticated dashboard UI/API acceptance pass.
