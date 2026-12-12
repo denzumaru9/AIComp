@@ -156,7 +156,11 @@ export function createCreatorIntelligenceHandler(
         if (!knowledge) throw new AuthError('Knowledge service unavailable', 503);
         const key = req.headers['idempotency-key'];
         if (typeof key !== 'string') throw new AuthError('Idempotency-Key header is required', 400);
-        const result = await knowledge.createTextRecord(identity.creatorId, await readBody(req), key);
+        const input = await readBody(req);
+        if (Object.prototype.hasOwnProperty.call(input, 'creatorId')) {
+          throw new AuthError('Creator identity is derived from the authenticated session', 400);
+        }
+        const result = await knowledge.createTextRecord(identity.creatorId, input, key);
         send(res, result.replayed ? 200 : 201, result);
         return true;
       }
