@@ -64,5 +64,7 @@ Create a Creator-controlled workspace for evidence-grounded customer-segment hyp
 4. Add review lifecycle and audit trail.
 5. Add adversarial tests, migration fixture if required, and exact-head CI evidence.
 
-## Current status
-Specification only. Runtime features are not yet implemented. Draft PR remains dependent on Phase 9 and Phase 8 acceptance.
+## Current status (2026-12-12)
+Specification and deterministic engine implemented on Draft PR #12. The engine accepts only APPROVED_FOR_PLANNING blueprints, preserves supplied evidence excerpts verbatim, rejects sensitive-trait audience targeting, bounds inputs, and always emits NEEDS_REVIEW editorial outlines. Unit tests cover deterministic output, evidence handling, approval gating, and sensitive-targeting rejection.
+
+Persistence, Creator-scoped API, dedicated permissions, transactional audit, HTTP-boundary tests, exact-head CI, independent security review, and production-boundary review remain outstanding. This branch is stacked on Phase 9; Phase 8/9 acceptance is still a prerequisite for mainline integration.
