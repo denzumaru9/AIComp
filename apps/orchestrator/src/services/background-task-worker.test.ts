@@ -364,6 +364,14 @@ describe('BackgroundTaskWorker', () => {
       await expect(running).resolves.toBe(true);
 
       expect(updateMany).toHaveBeenCalledTimes(2);
+      expect(updateMany).toHaveBeenNthCalledWith(2, expect.objectContaining({
+        where: expect.objectContaining({
+          id: leasedTask.id,
+          status: 'RUNNING',
+          leaseOwner: 'worker-test',
+          leaseVersion: 2,
+        }),
+      }));
       expect(auditCreate).toHaveBeenCalledTimes(1);
       expect(auditCreate).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({ action: 'background_task.claimed' }),
