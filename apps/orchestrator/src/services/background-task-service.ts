@@ -43,8 +43,6 @@ export class BackgroundTaskService {
         return { task, replayed: false };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
-      // Two concurrent requests can both miss the initial lookup. If the unique
-      // Creator/idempotency constraint wins the race, return the committed task.
       const code = error && typeof error === 'object' && 'code' in error
         ? (error as { code?: unknown }).code : undefined;
       if (code === 'P2002' || code === 'P2034') {
@@ -66,37 +64,44 @@ export class BackgroundTaskService {
     return task;
   }
 
+  private async transition(
+    creatorId: string,
+    id: string,
+    action: string,
+    where: Prisma.BackgroundTaskWhereInput,
+    data: Prisma.BackgroundTaskUpdateManyMutationInput,
+    failureMessage: string,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const changed = await tx.backgroundTask.updateMany({ where: { id, creatorId, ...where }, data });
+      if (changed.count !== 1) throw new AuthError(failureMessage, 409);
+      await tx.securityAuditLog.create({
+        data: { creatorId, action, outcome: 'success', metadata: { taskId: id } },
+      });
+      const task = await tx.backgroundTask.findFirst({ where: { id, creatorId } });
+      if (!task) throw new AuthError('Background task not found', 404);
+      return task;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   async pause(creatorId: string, id: string) {
-    const changed = await this.db.backgroundTask.updateMany({
-      where: { id, creatorId, status: { in: ['QUEUED', 'RETRY_WAIT', 'RUNNING'] } },
-      data: { status: 'PAUSED', leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null },
-    });
-    if (changed.count !== 1) throw new AuthError('Task cannot be paused in its current state', 409);
-    await this.audit(creatorId, 'background_task.pause', id);
-    return this.get(creatorId, id);
+    return this.transition(creatorId, id, 'background_task.pause',
+      { status: { in: ['QUEUED', 'RETRY_WAIT', 'RUNNING'] } },
+      { status: 'PAUSED', leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null },
+      'Task cannot be paused in its current state');
   }
 
   async resume(creatorId: string, id: string) {
-    const changed = await this.db.backgroundTask.updateMany({
-      where: { id, creatorId, status: 'PAUSED', attempts: { lt: 3 } },
-      data: { status: 'QUEUED', nextRunAt: new Date(), errorCode: null },
-    });
-    if (changed.count !== 1) throw new AuthError('Task cannot be resumed; it may be terminal or out of retries', 409);
-    await this.audit(creatorId, 'background_task.resume', id);
-    return this.get(creatorId, id);
+    return this.transition(creatorId, id, 'background_task.resume',
+      { status: 'PAUSED', attempts: { lt: 3 } },
+      { status: 'QUEUED', nextRunAt: new Date(), errorCode: null },
+      'Task cannot be resumed; it may be terminal or out of retries');
   }
 
   async cancel(creatorId: string, id: string) {
-    const changed = await this.db.backgroundTask.updateMany({
-      where: { id, creatorId, status: { notIn: [...TERMINAL] } },
-      data: { status: 'CANCELLED', completedAt: new Date(), leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null },
-    });
-    if (changed.count !== 1) throw new AuthError('Task not found or already terminal', 409);
-    await this.audit(creatorId, 'background_task.cancel', id);
-    return this.get(creatorId, id);
-  }
-
-  private async audit(creatorId: string, action: string, taskId: string) {
-    await this.db.securityAuditLog.create({ data: { creatorId, action, outcome: 'success', metadata: { taskId } } });
+    return this.transition(creatorId, id, 'background_task.cancel',
+      { status: { notIn: [...TERMINAL] } },
+      { status: 'CANCELLED', completedAt: new Date(), leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null },
+      'Task not found or already terminal');
   }
 }
