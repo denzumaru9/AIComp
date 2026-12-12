@@ -26,7 +26,8 @@ export class ProductServiceBlueprintService {
         (!Array.isArray(body.creatorAssumptions) || body.creatorAssumptions.length > 30)) {
       throw new AuthError('creatorAssumptions must contain at most 30 items', 400);
     }
-    const opportunity = await this.db.opportunityRecord.findFirst({
+    return this.db.$transaction(async (tx) => {
+    const opportunity = await tx.opportunityRecord.findFirst({
       where: { id: opportunityId, creatorId },
       include: {
         evidenceReferences: {
@@ -61,8 +62,7 @@ export class ProductServiceBlueprintService {
         }];
       }),
     });
-    const evidenceSnapshot = assembled.evidence as unknown as Prisma.InputJsonValue;
-    return this.db.$transaction(async (tx) => {
+      const evidenceSnapshot = assembled.evidence as unknown as Prisma.InputJsonValue;
       const blueprint = await tx.productServiceBlueprint.create({
         data: {
           creatorId, opportunityId, kind,
@@ -82,7 +82,7 @@ export class ProductServiceBlueprintService {
           metadata: { blueprintId: blueprint.id, opportunityId, evidenceCount: assembled.evidence.length } },
       });
       return blueprint;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async list(creatorId: string, limit = 20) {
