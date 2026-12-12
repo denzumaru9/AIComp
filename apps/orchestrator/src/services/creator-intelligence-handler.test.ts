@@ -58,6 +58,41 @@ describe('creator intelligence HTTP boundary', () => {
     expect(service.buildContext).toHaveBeenCalledWith('creator-a');
   });
 
+  it('uses dedicated marketing permissions without requiring broad creator_context access', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { list: vi.fn().mockResolvedValue([{ id: 'draft-a' }]) };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/marketing-drafts`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(marketingDrafts.list).toHaveBeenCalledWith('creator-a', 20);
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'read');
+    expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'read');
+  });
+
+  it('requires blueprint read access when creating a marketing draft from a blueprint', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { create: vi.fn().mockResolvedValue({ id: 'draft-a' }) };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/product-service-blueprints/blueprint-a/marketing-drafts`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'SOCIAL_POST', audienceHypothesis: 'Audience', contentGoal: 'Explain service' }),
+    });
+    expect(response.status).toBe(201);
+    expect(marketingDrafts.create).toHaveBeenCalledWith('creator-a', 'blueprint-a', expect.any(Object));
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'manage');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'product_service_blueprint', 'read');
+    expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'manage');
+  });
+
   it('rejects unauthenticated requests before checking Creator permissions', async () => {
     const auth = {
       authenticate: vi.fn().mockRejectedValue(new AuthError('Unauthorized', 401)),
