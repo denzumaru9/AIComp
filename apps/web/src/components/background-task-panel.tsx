@@ -43,8 +43,8 @@ function dateLabel(value: string): string {
 }
 
 export function BackgroundTaskPanel({ permissions }: { permissions: string[] }) {
-  const canRead = permissions.includes('background_task:read');
-  const canManage = permissions.includes('background_task:manage');
+  const canRead = permissions.includes('background_task:read') && permissions.includes('creator_context:read');
+  const canManage = permissions.includes('background_task:manage') && permissions.includes('creator_context:manage');
   const [tasks, setTasks] = useState<BackgroundTask[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [title, setTitle] = useState('Pemeriksaan kesehatan sistem');
