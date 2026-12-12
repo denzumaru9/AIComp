@@ -24,6 +24,13 @@ import { AGENT_ROLES } from '@aicomp/shared';
 import type { PrismaClient } from '@prisma/client';
 
 async function main() {
+  // Latch termination signals during asynchronous startup so the OS does not
+  // terminate the process before the graceful shutdown routine is available.
+  let shutdownRequested = false;
+  const startupSignalHandler = () => { shutdownRequested = true; };
+  process.on('SIGTERM', startupSignalHandler);
+  process.on('SIGINT', startupSignalHandler);
+
   const config = loadConfig();
   const db = getDb();
   const authService = new CreatorAuthService(db, config.AICOMP_AUTH_SECRET, config.AICOMP_ALLOW_PUBLIC_REGISTRATION === 'true', config.AICOMP_CREATOR_BOOTSTRAP_TOKEN);
@@ -130,8 +137,11 @@ async function main() {
     }
   };
 
+  process.off('SIGTERM', startupSignalHandler);
+  process.off('SIGINT', startupSignalHandler);
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
+  if (shutdownRequested) void shutdown();
 }
 
 async function seedAgentMetadata(db: PrismaClient) {
