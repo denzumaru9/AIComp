@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { BackgroundTaskWorker } from './background-task-worker.js';
+import { InMemoryBackgroundTaskMetrics } from './background-task-metrics.js';
 
 const task = {
   id: 'task-fault-injection',
@@ -96,10 +97,8 @@ describe('BackgroundTaskWorker fault handling', () => {
   it('waits for an active iteration before stopping and does not schedule another one', async () => {
     let finishIteration!: () => void;
     const iteration = new Promise<boolean>((resolve) => { finishIteration = () => resolve(true); });
-    const worker = new BackgroundTaskWorker({} as PrismaClient, 'worker-shutdown');
-    const runOnce = vi.spyOn(worker, 'runOnce').mockReturnValue(iteration);
-    const setWorkerUp = vi.fn();
-    const metrics = { setWorkerUp };
+    const metrics = new InMemoryBackgroundTaskMetrics();
+    const setWorkerUp = vi.spyOn(metrics, 'setWorkerUp');
     const measuredWorker = new BackgroundTaskWorker({} as PrismaClient, 'worker-shutdown', metrics);
 
     const measuredRunOnce = vi.spyOn(measuredWorker, 'runOnce').mockReturnValue(iteration);
@@ -118,7 +117,6 @@ describe('BackgroundTaskWorker fault handling', () => {
     expect(stopped).toBe(true);
     expect(setWorkerUp).toHaveBeenLastCalledWith(false);
     expect(measuredRunOnce).toHaveBeenCalledTimes(1);
-    expect(runOnce).not.toHaveBeenCalled();
   });
 
 });
