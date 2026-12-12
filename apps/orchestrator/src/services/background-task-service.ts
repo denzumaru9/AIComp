@@ -58,6 +58,23 @@ export class BackgroundTaskService {
     return this.db.backgroundTask.findMany({ where: { creatorId }, orderBy: { createdAt: 'desc' }, take: limit });
   }
 
+  async summary(creatorId: string) {
+    const grouped = await this.db.backgroundTask.groupBy({
+      by: ['status'],
+      where: { creatorId },
+      _count: { _all: true },
+    });
+    const byStatus = Object.fromEntries(grouped.map((item) => [item.status, item._count._all]));
+    const total = grouped.reduce((sum, item) => sum + item._count._all, 0);
+    return {
+      total,
+      byStatus,
+      active: (byStatus.QUEUED ?? 0) + (byStatus.RUNNING ?? 0)
+        + (byStatus.RETRY_WAIT ?? 0) + (byStatus.WAITING_FOR_APPROVAL ?? 0),
+      terminal: (byStatus.SUCCEEDED ?? 0) + (byStatus.FAILED ?? 0) + (byStatus.CANCELLED ?? 0),
+    };
+  }
+
   async get(creatorId: string, id: string) {
     const task = await this.db.backgroundTask.findFirst({ where: { id, creatorId } });
     if (!task) throw new AuthError('Background task not found', 404);
