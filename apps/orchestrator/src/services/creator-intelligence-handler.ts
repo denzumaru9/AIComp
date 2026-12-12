@@ -93,9 +93,6 @@ export function createCreatorIntelligenceHandler(
           'product_service_blueprint',
           isRead ? 'read' : 'manage',
         );
-      }
-      if (isBlueprintRoute) {
-        // Blueprint routes use their dedicated permission only.
       } else if (isOpportunityRoute) {
         await auth.requirePermission(identity.creatorId, 'opportunity', isRead ? 'read' : 'manage');
       } else if (!path.startsWith('/creator/integrations/')) {
