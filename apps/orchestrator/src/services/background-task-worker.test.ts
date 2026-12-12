@@ -244,4 +244,70 @@ describe('BackgroundTaskWorker', () => {
     }));
   });
 
+  it('honors an emergency stop activated after the worker preflight check', async () => {
+    const leasedTask = {
+      id: 'task-emergency-stop-race', creatorId: 'creator-c', type: 'SYSTEM_HEALTH_CHECK',
+      attempts: 1, maxAttempts: 3, leaseVersion: 7, leaseOwner: 'worker-test',
+    };
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const permission = { findUnique: vi.fn().mockResolvedValue({ granted: true }) };
+    const preflightSafety = { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) };
+    const transactionSafety = { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: true }) };
+    const creator = { findUnique: vi.fn().mockResolvedValue({ disabledAt: null }) };
+    const tx = {
+      backgroundTask: { updateMany },
+      securityAuditLog: { create: auditCreate },
+      creatorPermission: permission,
+      creatorSafetyState: transactionSafety,
+      creator,
+    };
+    const db = {
+      backgroundTask: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn()
+          .mockResolvedValueOnce({ id: leasedTask.id, creatorId: leasedTask.creatorId,
+            type: leasedTask.type, status: 'QUEUED', startedAt: null })
+          .mockResolvedValueOnce(leasedTask),
+      },
+      creatorPermission: permission,
+      creatorSafetyState: preflightSafety,
+      creator,
+      $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-test');
+
+    await expect(worker.runOnce(new Date('2026-12-12T00:00:00.000Z'))).resolves.toBe(true);
+
+    expect(preflightSafety.findUnique).toHaveBeenCalledTimes(1);
+    expect(transactionSafety.findUnique).toHaveBeenCalledTimes(1);
+    expect(updateMany).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      where: expect.objectContaining({
+        id: leasedTask.id,
+        status: 'RUNNING',
+        leaseOwner: 'worker-test',
+        leaseVersion: 7,
+      }),
+      data: expect.objectContaining({
+        status: 'PAUSED',
+        errorCode: 'CREATOR_EMERGENCY_STOP',
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        heartbeatAt: null,
+      }),
+    }));
+    expect(auditCreate).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        action: 'background_task.execution_blocked',
+        outcome: 'denied',
+        metadata: expect.objectContaining({
+          taskId: leasedTask.id,
+          leaseVersion: 7,
+          reason: 'CREATOR_EMERGENCY_STOP',
+        }),
+      }),
+    }));
+  });
+
 });
