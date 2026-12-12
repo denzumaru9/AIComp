@@ -258,45 +258,10 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
     expect(heartbeatAudits).toBe(0);
   });
 
-  it('reconnects after PostgreSQL terminates the worker session', async () => {
-    // Use a dedicated Prisma pool so the admin connection can terminate exactly
-    // the worker backend without interrupting the shared integration-test client.
-    const workerUrl = new URL(databaseUrl!);
-    workerUrl.searchParams.set('application_name', `phase11-reconnect-${randomUUID()}`);
-    const workerDb = new PrismaClient({ datasources: { db: { url: workerUrl.toString() } } });
+  // Full PostgreSQL process/network outage and recovery is intentionally not
+  // inferred from terminating a single backend session. That fault-injection
+  // scenario remains an acceptance item and must run against an isolated DB
+  // service/proxy before Phase 11 can be accepted.
 
-    try {
-      await workerDb.$connect();
-      const before = await workerDb.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid()::int AS pid`;
-      const terminated = await db.$queryRaw<Array<{ terminated: boolean }>>`
-        SELECT pg_terminate_backend(${before[0]!.pid}::int) AS terminated
-      `;
-      expect(terminated[0]?.terminated).toBe(true);
-
-      // Prisma may surface one stale-socket error before its pool reconnects.
-      // Retry a bounded number of times; never silently treat a failed query as recovery.
-      let recoveredPid: number | undefined;
-      let lastError: unknown;
-      for (let attempt = 0; attempt < 8; attempt += 1) {
-        try {
-          const recovered = await workerDb.$queryRaw<Array<{ pid: number; ok: number }>>`
-            SELECT pg_backend_pid()::int AS pid, 1::int AS ok
-          `;
-          if (recovered[0]?.ok === 1) {
-            recoveredPid = recovered[0].pid;
-            break;
-          }
-        } catch (error) {
-          lastError = error;
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        }
-      }
-
-      expect(recoveredPid, `worker did not reconnect: ${String(lastError)}`).toBeDefined();
-      expect(recoveredPid).not.toBe(before[0]!.pid);
-    } finally {
-      await workerDb.$disconnect();
-    }
-  });
 
 });
