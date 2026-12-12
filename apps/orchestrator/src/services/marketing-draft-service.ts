@@ -14,6 +14,15 @@ function onlyKeys(body: Record<string, unknown>, allowed: string[]) {
   for (const key of Object.keys(body)) if (!allowed.includes(key)) throw new AuthError(`Unknown marketing draft field: ${key}`, 400);
 }
 
+function assemble(input: Parameters<typeof assembleMarketingDraft>[0]) {
+  try {
+    return assembleMarketingDraft(input);
+  } catch (error) {
+    if (error instanceof TypeError) throw new AuthError(error.message, 400);
+    throw error;
+  }
+}
+
 export class MarketingDraftService {
   constructor(private readonly db: PrismaClient) {}
 
@@ -25,7 +34,7 @@ export class MarketingDraftService {
     });
     if (!blueprint) throw new AuthError('Blueprint not found', 404);
     if (blueprint.status !== 'APPROVED_FOR_PLANNING') throw new AuthError('Blueprint must be approved for planning', 409);
-    assembleMarketingDraft({
+    assemble({
       blueprint: {
         id: blueprint.id,
         status: blueprint.status,
@@ -46,7 +55,7 @@ export class MarketingDraftService {
       const current = await tx.productServiceBlueprint.findFirst({ where: { id: blueprintId, creatorId } });
       if (!current) throw new AuthError('Blueprint not found', 404);
       if (current.status !== 'APPROVED_FOR_PLANNING') throw new AuthError('Blueprint approval changed; reload it before creating a draft', 409);
-      const result = assembleMarketingDraft({
+      const result = assemble({
         blueprint: {
           id: current.id, status: current.status, title: current.title, kind: current.kind,
           customerSegment: current.customerSegment, problemStatement: current.problemStatement,
