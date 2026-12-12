@@ -95,7 +95,13 @@ export function assembleMarketingDraft(input: MarketingDraftInput): MarketingDra
   if (!Array.isArray(assumptions) || assumptions.length > 20) {
     throw new TypeError('creatorAssumptions must contain at most 20 items');
   }
-  const creatorAssumptions = assumptions.map((item) => bounded(item, 'creatorAssumption', 500));
+  const creatorAssumptions = assumptions.map((item) => {
+    const assumption = bounded(item, 'creatorAssumption', 500);
+    if (SENSITIVE_TARGETING.test(assumption)) {
+      throw new TypeError('creatorAssumptions must not contain sensitive or protected-trait targeting');
+    }
+    return assumption;
+  });
   return {
     blueprintId,
     channel: input.channel,
