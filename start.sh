@@ -67,6 +67,7 @@ ORCHESTRATOR_AUTH_SECRET="$(sed -n 's/^AICOMP_AUTH_SECRET=//p' apps/orchestrator
 if [[ "${#ORCHESTRATOR_AUTH_SECRET}" -lt 32 ]]; then
   fail "AICOMP_AUTH_SECRET belum diisi dengan secret acak minimal 32 karakter di apps/orchestrator/.env. Jangan gunakan nilai contoh."
 fi
+log "Menyalakan PostgreSQL dan Redis"
 docker compose up -d postgres redis
 
 log "Menunggu PostgreSQL dan Redis siap"
@@ -122,7 +123,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-if grep -Eq '^AICOMP_BACKGROUND_WORKER_ENABLED=false
+if grep -Fxq 'AICOMP_BACKGROUND_WORKER_ENABLED=false' apps/orchestrator/.env; then
   log "Embedded worker dinonaktifkan; menjalankan worker terpisah"
   pnpm --filter @aicomp/orchestrator dev:worker &
   WORKER_PID=$!
