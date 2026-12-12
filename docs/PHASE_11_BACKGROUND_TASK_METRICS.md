@@ -52,3 +52,9 @@ The first metrics implementation should expose aggregate counters and gauges onl
 4. Add private-only scrape/export integration only after the production gateway and network boundary are defined.
 
 This contract is intentionally aggregate-only and is not a production observability deployment.
+
+## Current implementation boundary
+
+The first implementation slice now provides a no-op-safe metrics interface and a process-local in-memory collector for the allowlisted task type. It records worker up/down, last successful execution, claims, bounded queue-delay and execution-duration histograms, attempt outcomes, and lease expirations. Metric labels are finite enums; no Creator, task, or idempotency identifiers are accepted by the collector.
+
+These counters and histograms reset when the worker process restarts. They are currently internal to the worker process: no HTTP scrape endpoint or public exporter is enabled. The initial slice does not yet provide authoritative database-derived lifecycle status totals or active-task gauges. Those require a bounded aggregate query and explicit semantics for multi-worker deployments before being considered complete. The no-op default remains available, and all instrumentation calls are isolated so metric failures cannot interrupt task transitions.
