@@ -6,6 +6,7 @@ import { ProductServiceBlueprintService } from './product-service-blueprint-serv
 function database() {
   const opportunityRecord = { findFirst: vi.fn() };
   const tx = {
+    creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
     opportunityRecord,
     productServiceBlueprint: {
       create: vi.fn().mockResolvedValue({ id: 'blueprint-1', status: 'NEEDS_REVIEW' }),
@@ -69,6 +70,26 @@ describe('ProductServiceBlueprintService', () => {
     expect(tx.securityAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ creatorId: 'creator-a', action: 'product_service_blueprint.create' }),
     }));
+  });
+
+  it('blocks blueprint creation inside the transaction when emergency stop is active', async () => {
+    const { db, tx } = database();
+    db.opportunityRecord.findFirst.mockResolvedValue({ id: 'opp-1', reviewStatus: 'REVIEWED', evidenceReferences: [] });
+    tx.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
+    const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', 'opp-1', input)).rejects.toMatchObject({ statusCode: 423 });
+    expect(tx.opportunityRecord.findFirst).not.toHaveBeenCalled();
+    expect(tx.productServiceBlueprint.create).not.toHaveBeenCalled();
+    expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('blocks blueprint review inside the transaction when emergency stop is active', async () => {
+    const { db, tx } = database();
+    tx.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
+    const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
+    await expect(service.review('creator-a', 'blueprint-1', { status: 'APPROVED_FOR_PLANNING' })).rejects.toMatchObject({ statusCode: 423 });
+    expect(tx.productServiceBlueprint.updateMany).not.toHaveBeenCalled();
+    expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
   });
 
   it('requires a Creator-reviewed opportunity before creating a blueprint', async () => {
