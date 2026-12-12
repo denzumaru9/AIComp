@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { NOOP_BACKGROUND_TASK_METRICS, type BackgroundTaskMetrics, type BackgroundTaskTypeMetric } from './background-task-metrics.js';
 
 const LEASE_MS = 30_000;
 const POLL_MS = 2_000;
@@ -18,11 +19,24 @@ export class BackgroundTaskWorker {
   private wake: (() => void) | undefined;
   private loopPromise: Promise<void> | undefined;
 
-  constructor(private readonly db: PrismaClient, private readonly workerId: string) {}
+  constructor(
+    private readonly db: PrismaClient,
+    private readonly workerId: string,
+    private readonly metrics: BackgroundTaskMetrics = NOOP_BACKGROUND_TASK_METRICS,
+  ) {}
+
+  private metric(record: () => void) {
+    try { record(); } catch { /* Observability must never interrupt task processing. */ }
+  }
+
+  private metricType(type: string): BackgroundTaskTypeMetric | null {
+    return type === 'SYSTEM_HEALTH_CHECK' ? type : null;
+  }
 
   start() {
     if (this.running) return;
     this.running = true;
+    this.metric(() => this.metrics.setWorkerUp(true));
     this.loopPromise = this.loop();
     console.log(`[AIComp] Background task worker started: ${this.workerId}`);
   }
@@ -34,6 +48,7 @@ export class BackgroundTaskWorker {
     this.wake?.();
     await this.loopPromise;
     this.loopPromise = undefined;
+    this.metric(() => this.metrics.setWorkerUp(false));
   }
 
   private async loop() {
@@ -110,7 +125,7 @@ export class BackgroundTaskWorker {
     for (const task of expired) {
       const retry = task.attempts < task.maxAttempts;
       const delayMs = Math.min(60_000, 2 ** task.attempts * 1_000);
-      await this.auditedTransition(task, {
+      const transitioned = const transitioned = await this.auditedTransition(task, {
         status: retry ? 'RETRY_WAIT' : 'FAILED',
         nextRunAt: new Date(now.getTime() + delayMs),
         completedAt: retry ? null : now,
@@ -120,6 +135,11 @@ export class BackgroundTaskWorker {
         errorCode: retry ? 'WORKER_LEASE_EXPIRED' : 'WORKER_LEASE_EXPIRED_MAX_ATTEMPTS',
       }, 'background_task.lease_expired', retry ? 'retry_scheduled' : 'failed',
       { attempt: task.attempts, maxAttempts: task.maxAttempts });
+      if (transitioned) {
+        const type = 'SYSTEM_HEALTH_CHECK' as const;
+        this.metric(() => this.metrics.recordLeaseExpiration(type));
+        this.metric(() => this.metrics.recordAttempt(type, retry ? 'retry' : 'failed'));
+      }
     }
   }
 
@@ -146,6 +166,11 @@ export class BackgroundTaskWorker {
       return true;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (!claim) return false;
+    const metricType = this.metricType(candidate.type);
+    if (metricType) {
+      const dueAt = candidate.nextRunAt instanceof Date ? candidate.nextRunAt.getTime() : now.getTime();
+      this.metric(() => this.metrics.recordClaim(metricType, Math.max(0, (now.getTime() - dueAt) / 1000)));
+    }
 
     const task = await this.db.backgroundTask.findFirst({ where: { id: candidate.id, leaseOwner: this.workerId } });
     if (!task) return false;
@@ -157,23 +182,32 @@ export class BackgroundTaskWorker {
       this.db.creator.findUnique({ where: { id: task.creatorId }, select: { disabledAt: true } }),
     ]);
     if (!permission?.granted || safety?.emergencyStopped || !creator || creator.disabledAt) {
-      await this.auditedTransition(task, {
+      const transitioned = await this.auditedTransition(task, {
         status: 'PAUSED', leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
         errorCode: safety?.emergencyStopped ? 'CREATOR_EMERGENCY_STOP'
           : !creator || creator.disabledAt ? 'CREATOR_DISABLED' : 'PERMISSION_REVOKED',
       }, 'background_task.execution_blocked', 'denied', {}, true);
+      const type = this.metricType(task.type);
+      if (transitioned && type) this.metric(() => this.metrics.recordAttempt(type, 'denied'));
       return true;
     }
 
+    const executionStartedAt = Date.now();
     try {
       // Only an allowlisted, read-only diagnostic is executable in this first runtime slice.
       if (task.type !== 'SYSTEM_HEALTH_CHECK') throw new Error('UNSUPPORTED_TASK_TYPE');
       await this.db.$queryRaw`SELECT 1`;
       const result = { status: 'ok', database: 'connected', checkedAt: now.toISOString(), workerId: this.workerId };
-      await this.auditedTransition(task, {
+      const transitioned = await this.auditedTransition(task, {
         status: 'SUCCEEDED', result: result as unknown as Prisma.InputJsonValue,
         completedAt: new Date(), leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null, errorCode: null,
       }, 'background_task.succeeded', 'success', {}, true);
+      const type = this.metricType(task.type);
+      if (transitioned && type) {
+        this.metric(() => this.metrics.recordAttempt(type, 'success'));
+        this.metric(() => this.metrics.recordExecutionDuration(type, (Date.now() - executionStartedAt) / 1000));
+        this.metric(() => this.metrics.recordWorkerSuccess(Date.now() / 1000));
+      }
     } catch {
       const retry = task.attempts < task.maxAttempts;
       const delayMs = Math.min(60_000, 2 ** task.attempts * 1_000);
@@ -185,6 +219,11 @@ export class BackgroundTaskWorker {
         leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
       }, 'background_task.failed', retry ? 'retry_scheduled' : 'failed',
       { attempt: task.attempts }, true);
+      const type = this.metricType(task.type);
+      if (transitioned && type) {
+        this.metric(() => this.metrics.recordAttempt(type, retry ? 'retry' : 'failed'));
+        this.metric(() => this.metrics.recordExecutionDuration(type, (Date.now() - executionStartedAt) / 1000));
+      }
     }
     return true;
   }
