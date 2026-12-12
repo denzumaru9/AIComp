@@ -1,6 +1,6 @@
 -- Consolidate duplicate evidence references without losing opportunity links.
-DROP TABLE IF EXISTS "EvidenceReferenceDedupMap";
-DROP TABLE IF EXISTS "EvidenceOpportunityLinkDedup";
+DROP TABLE IF EXISTS pg_temp."EvidenceReferenceDedupMap";
+DROP TABLE IF EXISTS pg_temp."EvidenceOpportunityLinkDedup";
 CREATE TEMP TABLE "EvidenceReferenceDedupMap" AS
 SELECT "id" AS "duplicateId", "canonicalId"
 FROM (
