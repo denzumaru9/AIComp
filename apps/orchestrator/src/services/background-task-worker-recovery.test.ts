@@ -43,6 +43,7 @@ describe('BackgroundTaskWorker crash recovery', () => {
         status: 'RUNNING',
         leaseOwner: 'worker-that-crashed',
         leaseVersion: 9,
+        leaseExpiresAt: { lte: now },
       }),
       data: expect.objectContaining({
         status: 'RETRY_WAIT',
