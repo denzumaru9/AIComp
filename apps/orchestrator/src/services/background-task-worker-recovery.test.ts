@@ -69,4 +69,64 @@ describe('BackgroundTaskWorker crash recovery', () => {
       }),
     }));
   });
+  it('marks an expired task failed when its retry budget is exhausted', async () => {
+    const expiredTask = {
+      id: 'task-retry-budget-exhausted',
+      creatorId: 'creator-b',
+      leaseOwner: 'worker-that-crashed',
+      leaseVersion: 12,
+      attempts: 3,
+      maxAttempts: 3,
+    };
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const tx = {
+      backgroundTask: { updateMany },
+      securityAuditLog: { create: auditCreate },
+    };
+    const db = {
+      backgroundTask: {
+        findMany: vi.fn().mockResolvedValue([expiredTask]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'replacement-worker');
+    const now = new Date('2026-12-12T00:00:00.000Z');
+
+    await expect(worker.runOnce(now)).resolves.toBe(false);
+
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: expiredTask.id,
+        creatorId: expiredTask.creatorId,
+        status: 'RUNNING',
+        leaseOwner: 'worker-that-crashed',
+        leaseVersion: 12,
+      }),
+      data: expect.objectContaining({
+        status: 'FAILED',
+        completedAt: now,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        heartbeatAt: null,
+        errorCode: 'WORKER_LEASE_EXPIRED_MAX_ATTEMPTS',
+      }),
+    }));
+    expect(auditCreate).toHaveBeenCalledTimes(1);
+    expect(auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        creatorId: 'creator-b',
+        action: 'background_task.lease_expired',
+        outcome: 'failed',
+        metadata: expect.objectContaining({
+          taskId: expiredTask.id,
+          leaseVersion: 12,
+          attempt: 3,
+          maxAttempts: 3,
+        }),
+      }),
+    }));
+  });
+
 });
