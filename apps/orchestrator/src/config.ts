@@ -52,6 +52,27 @@ export function assertAuthSecret(env: NodeJS.ProcessEnv = process.env): void {
   }
 }
 
+export type BackgroundWorkerConfig = {
+  DATABASE_URL: string;
+  AICOMP_BACKGROUND_WORKER_ID?: string;
+};
+
+/**
+ * Validate only the environment required by the isolated background worker.
+ * The worker does not serve HTTP or authenticate Creator requests, so it must
+ * not require the orchestrator's web authentication secret.
+ */
+export function loadBackgroundWorkerConfig(env: NodeJS.ProcessEnv = process.env): BackgroundWorkerConfig {
+  const result = z.object({
+    DATABASE_URL: z.string().startsWith('postgresql://'),
+    AICOMP_BACKGROUND_WORKER_ID: z.string().min(1).max(128).optional(),
+  }).safeParse(env);
+  if (!result.success) {
+    throw new Error(`Invalid background worker environment: ${result.error.message}`);
+  }
+  return result.data;
+}
+
 export function loadConfig(): Config {
   assertAuthSecret();
   const result = envSchema.safeParse(process.env);
