@@ -8,6 +8,8 @@ import { ProviderConnectionService } from './services/provider-connection-servic
 import { OpportunityService } from './services/opportunity-service.js';
 import { ProductServiceBlueprintService } from './services/product-service-blueprint-service.js';
 import { MarketingDraftService } from './services/marketing-draft-service.js';
+import { BackgroundTaskService } from './services/background-task-service.js';
+import { BackgroundTaskWorker } from './services/background-task-worker.js';
 import { createCreatorIntelligenceHandler } from './services/creator-intelligence-handler.js';
 import { loadConfig } from './config.js';
 import { getDb, disconnectDb } from './services/db-service.js';
@@ -49,7 +51,9 @@ async function main() {
   const opportunityService = new OpportunityService(db);
   const productBlueprintService = new ProductServiceBlueprintService(db);
   const marketingDraftService = new MarketingDraftService(db);
-  const creatorIntelligenceHandler = createCreatorIntelligenceHandler(db, authService, creatorIntelligence, knowledgeService, providerConnectionService, opportunityService, productBlueprintService, marketingDraftService);
+  const backgroundTaskService = new BackgroundTaskService(db);
+  const backgroundTaskWorker = new BackgroundTaskWorker(db, `worker-${process.pid}`);
+  const creatorIntelligenceHandler = createCreatorIntelligenceHandler(db, authService, creatorIntelligence, knowledgeService, providerConnectionService, opportunityService, productBlueprintService, marketingDraftService, backgroundTaskService);
   const hookReceiver = new HookReceiver(eventBus, hookSecret);
   hookReceiver.setDb(db);
   const fileWatcher = new FileWatcher(eventBus);
@@ -104,6 +108,7 @@ async function main() {
     httpServer.listen(config.AICOMP_ORCHESTRATOR_PORT);
   });
   console.log(`[AIComp] Session Gateway on port ${config.AICOMP_ORCHESTRATOR_PORT}`);
+  backgroundTaskWorker.start();
 
   if (config.AICOMP_ADAPTER === 'claude') {
     fileWatcher.start();
@@ -119,6 +124,7 @@ async function main() {
     const timeout = setTimeout(() => process.exit(1), 30_000);
     try {
       fileWatcher.stop();
+      await backgroundTaskWorker.stop();
       await sessionGateway.stopAll();
       await wsServer.close();
       await disconnectRedis();
