@@ -4,6 +4,14 @@ import { BackgroundTaskWorker } from './services/background-task-worker.js';
 import { InMemoryBackgroundTaskMetrics } from './services/background-task-metrics.js';
 
 async function main() {
+  // Preserve termination requests received before the worker can drain cleanly.
+  let shutdownRequested: string | undefined;
+  const startupSignalHandler = (signal: string) => { shutdownRequested ??= signal; };
+  const onSigtermDuringStartup = () => startupSignalHandler('SIGTERM');
+  const onSigintDuringStartup = () => startupSignalHandler('SIGINT');
+  process.on('SIGTERM', onSigtermDuringStartup);
+  process.on('SIGINT', onSigintDuringStartup);
+
   const config = loadBackgroundWorkerConfig();
   const db = getDb();
   await db.$queryRaw`SELECT 1`;
@@ -31,8 +39,11 @@ async function main() {
     }
   };
 
+  process.off('SIGTERM', onSigtermDuringStartup);
+  process.off('SIGINT', onSigintDuringStartup);
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
+  if (shutdownRequested) void shutdown(shutdownRequested);
 }
 
 main().catch(async (error) => {
