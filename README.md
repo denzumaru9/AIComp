@@ -80,7 +80,7 @@ Replace the example `AICOMP_HOOK_SECRET` and `AICOMP_ACCESS_TOKEN` with unique r
 
 | Command | Purpose |
 |---|---|
-| `pnpm dev` | Start all development services |
+| `bash start.sh` | Start PostgreSQL, Redis, and the web/orchestrator development processes |\n| `bash stop.sh` | Stop the development processes and all services in the default Docker Compose project |\n| `pnpm dev` | Start the web app and orchestrator directly (without managing Docker services) |
 | `pnpm build` | Build workspace packages and applications |
 | `pnpm typecheck` | Run TypeScript checks |
 | `pnpm lint` | Run the configured TypeScript validation pass |
