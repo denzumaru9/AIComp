@@ -360,6 +360,7 @@ describe('creator intelligence HTTP boundary', () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockResolvedValue(undefined),
     } as unknown as CreatorAuthService;
     const opportunities = {
       review: vi.fn().mockResolvedValue({ id: 'opp-a', reviewStatus: 'REVIEWED' }),
@@ -392,6 +393,23 @@ describe('creator intelligence HTTP boundary', () => {
     expect(await response.json()).toEqual({ opportunities: [{ id: 'opp-a', score: 90 }, { id: 'opp-b', score: 70 }] });
     expect(opportunities.compare).toHaveBeenCalledWith('creator-authenticated', ['opp-a', 'opp-b']);
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'read');
+  });
+
+  it('blocks opportunity mutations when the Creator emergency stop is active', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockRejectedValue(new AuthError('Stopped', 423)),
+    } as unknown as CreatorAuthService;
+    const opportunities = { review: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, opportunities);
+    const response = await fetch(`${base}/creator/opportunities/opp-a/review`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'REVIEWED' }),
+    });
+    expect(response.status).toBe(423);
+    expect(opportunities.review).not.toHaveBeenCalled();
   });
 
 });
