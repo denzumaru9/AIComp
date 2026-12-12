@@ -53,3 +53,11 @@ The authenticated dashboard includes a collapsible background-task panel:
 - The panel does not expose arbitrary task payloads, recurring schedules, external writes, or financial actions.
 
 The dashboard surface is implemented in the Phase 11 runtime branch. Its final UI/API regression validation remains part of the deferred end-of-stage test pass.
+
+
+## Current CI evidence — 2026-12-12
+- Validated PR head: `74c19c3271c85ce16b17a51e00b89bb3c27d9c4d`.
+- Push workflow run `48980530569`: **success**.
+- Pull-request workflow run `48980534657`: **success**.
+- Both runs completed the same required pipeline: dependency install, root script validation, Prisma client generation and schema validation, workspace typecheck, database migration, Phase 8 legacy-data fixture validation, orchestrator tests (including PostgreSQL task claim/concurrency/fencing/recovery, least-privilege role boundary, and same-client TCP outage recovery), workspace build, isolated worker image build, Compose validation, worker runtime smoke test, orchestrator health smoke test, and standalone worker startup/graceful-shutdown smoke test.
+- These results apply to the exact head above. They do not constitute independent security review, manual authenticated dashboard acceptance, production approval, or merge authorization.
