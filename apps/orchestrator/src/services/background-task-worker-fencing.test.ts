@@ -172,3 +172,51 @@ describe('BackgroundTaskWorker lease heartbeat', () => {
     expect(auditCreate).not.toHaveBeenCalled();
   });
 });
+
+describe('BackgroundTaskWorker long-running lease guard', () => {
+  it('renews a lease while an operation is still pending', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new BackgroundTaskWorker({} as PrismaClient, 'worker-heartbeat');
+      const renew = vi.spyOn(worker as unknown as { renewLease: (task: unknown) => Promise<boolean> }, 'renewLease')
+        .mockResolvedValue(true);
+      let finish!: (value: string) => void;
+      const operation = new Promise<string>((resolve) => { finish = resolve; });
+      const run = (worker as unknown as {
+        withLeaseHeartbeat: <T>(task: unknown, operation: () => Promise<T>) =>
+          Promise<{ leaseValid: boolean; result: T }>;
+      }).withLeaseHeartbeat({ id: 'task-long', creatorId: 'creator-a', leaseOwner: 'worker-heartbeat',
+        leaseVersion: 2, attempts: 1, maxAttempts: 3 }, () => operation);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(renew).toHaveBeenCalledTimes(1);
+      finish('finished');
+      await expect(run).resolves.toEqual({ leaseValid: true, result: 'finished' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks an operation lease-invalid when heartbeat renewal loses its fence', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new BackgroundTaskWorker({} as PrismaClient, 'worker-heartbeat');
+      const renew = vi.spyOn(worker as unknown as { renewLease: (task: unknown) => Promise<boolean> }, 'renewLease')
+        .mockResolvedValue(false);
+      let finish!: () => void;
+      const operation = new Promise<void>((resolve) => { finish = resolve; });
+      const run = (worker as unknown as {
+        withLeaseHeartbeat: <T>(task: unknown, operation: () => Promise<T>) =>
+          Promise<{ leaseValid: boolean; result: T }>;
+      }).withLeaseHeartbeat({ id: 'task-lost', creatorId: 'creator-a', leaseOwner: 'worker-heartbeat',
+        leaseVersion: 5, attempts: 1, maxAttempts: 3 }, () => operation);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(renew).toHaveBeenCalledTimes(1);
+      finish();
+      await expect(run).resolves.toEqual({ leaseValid: false, result: undefined });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
