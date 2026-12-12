@@ -29,7 +29,9 @@ if [[ -f "$PID_FILE" ]]; then
       kill -0 "$PID" 2>/dev/null || break
       sleep 1
     done
-    if kill -0 "$PID" 2>/dev/null; then\n      signal_tree KILL "$PID"\n    fi
+    if kill -0 "$PID" 2>/dev/null; then
+      signal_tree KILL "$PID"
+    fi
     printf '[stop] Proses development dihentikan.\n'
   else
     printf '[stop] PID lama/tidak aktif; proses development tidak tercatat berjalan.\n'
