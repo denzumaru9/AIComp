@@ -51,6 +51,40 @@ uses a read-only root filesystem, and has a 35-second stop grace period for the 
 - Monitor container restarts and worker logs; this template does not yet provide metrics,
   a dedicated liveness endpoint, or automated deployment.
 
+## Worker database role boundary
+
+The worker should use a dedicated login role that is separate from the migration/schema-owner role.
+The worker runtime currently reads `BackgroundTask`, `Creator`, `CreatorPermission`,
+and `CreatorSafetyState`; it updates `BackgroundTask`; and it writes
+`SecurityAuditLog`. It does not need schema creation, migration, or general Creator-write
+privileges.
+
+A database administrator can provision the role and grant the runtime's current minimum
+table-level access in a controlled environment (replace the database and role names as needed):
+
+```sql
+CREATE ROLE aicomp_worker LOGIN;
+GRANT CONNECT ON DATABASE aicomp TO aicomp_worker;
+GRANT USAGE ON SCHEMA public TO aicomp_worker;
+GRANT SELECT ON TABLE
+  "BackgroundTask",
+  "Creator",
+  "CreatorPermission",
+  "CreatorSafetyState",
+  "SecurityAuditLog"
+TO aicomp_worker;
+GRANT UPDATE ON TABLE "BackgroundTask" TO aicomp_worker;
+GRANT INSERT ON TABLE "SecurityAuditLog" TO aicomp_worker;
+```
+
+Provision the login credential through the deployment secret manager; do not put a password
+in this file, a committed environment file, or the image. Keep migration credentials separate
+and never grant the worker role ownership, DDL, schema migration, or broad table-write rights.
+Validate these grants against the exact Prisma/runtime version in a disposable PostgreSQL
+database before using the role in a deployment. Revisit the grants whenever worker queries or
+audit behavior change. This is a least-privilege deployment template, not a role that has
+already been created or applied to any database.
+
 ## Current limitations
 
 This first image intentionally retains the built workspace and its installed dependencies
