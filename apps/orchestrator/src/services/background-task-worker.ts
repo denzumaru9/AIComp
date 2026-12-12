@@ -51,6 +51,31 @@ export class BackgroundTaskWorker {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+  private async withLeaseHeartbeat<T>(
+    task: LeasedTask,
+    operation: () => Promise<T>,
+  ): Promise<{ leaseValid: boolean; result: T }> {
+    let leaseLost = false;
+    let heartbeatInFlight: Promise<void> | undefined;
+    const heartbeatTimer = setInterval(() => {
+      if (heartbeatInFlight || leaseLost) return;
+      heartbeatInFlight = this.renewLease(task)
+        .then((renewed) => { if (!renewed) leaseLost = true; })
+        .catch((error) => {
+          leaseLost = true;
+          console.error('[AIComp] Background worker lease heartbeat failed:', error);
+        })
+        .finally(() => { heartbeatInFlight = undefined; });
+    }, LEASE_MS / 3);
+    try {
+      const result = await operation();
+      return { leaseValid: !leaseLost, result };
+    } finally {
+      clearInterval(heartbeatTimer);
+      if (heartbeatInFlight) await heartbeatInFlight;
+    }
+  }
+
   start() {
     if (this.running) return;
     this.running = true;
@@ -216,26 +241,11 @@ export class BackgroundTaskWorker {
     try {
       // Only an allowlisted, read-only diagnostic is executable in this first runtime slice.
       if (task.type !== 'SYSTEM_HEALTH_CHECK') throw new Error('UNSUPPORTED_TASK_TYPE');
-      let leaseLost = false;
-      let heartbeatInFlight: Promise<void> | undefined;
-      const heartbeatTimer = setInterval(() => {
-        if (heartbeatInFlight || leaseLost) return;
-        heartbeatInFlight = this.renewLease(task)
-          .then((renewed) => { if (!renewed) leaseLost = true; })
-          .catch((error) => {
-            leaseLost = true;
-            console.error('[AIComp] Background worker lease heartbeat failed:', error);
-          })
-          .finally(() => { heartbeatInFlight = undefined; });
-      }, LEASE_MS / 3);
-      try {
-        await this.db.$queryRaw`SELECT 1`;
-      } finally {
-        clearInterval(heartbeatTimer);
-        if (heartbeatInFlight) await heartbeatInFlight;
-      }
+      const execution = await this.withLeaseHeartbeat(task, () =>
+        this.db.$queryRaw`SELECT 1`,
+      );
       // A lost or uncertain lease must never be reported as completed.
-      if (leaseLost) return true;
+      if (!execution.leaseValid) return true;
       const result = { status: 'ok', database: 'connected', checkedAt: now.toISOString(), workerId: this.workerId };
       const transitioned = await this.auditedTransition(task, {
         status: 'SUCCEEDED', result: result as unknown as Prisma.InputJsonValue,
