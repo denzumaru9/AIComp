@@ -495,4 +495,44 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
       await new Promise<void>((resolve) => proxy.close(() => resolve()));
     }
   });
+
+  it('reconnects the same Prisma worker client after PostgreSQL terminates its backend session', async () => {
+    const creator = await createCreator();
+    const task = await createTask(creator.id);
+    const workerDb = new PrismaClient({ datasourceUrl: databaseUrl! });
+
+    try {
+      await workerDb.$connect();
+      const backend = await workerDb.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+      expect(backend[0]?.pid).toEqual(expect.any(Number));
+
+      const terminated = await db.$queryRaw<Array<{ terminated: boolean }>>`
+        SELECT pg_terminate_backend(${backend[0]!.pid}) AS terminated
+      `;
+      expect(terminated[0]?.terminated).toBe(true);
+
+      // A server-side connection reset may surface once before Prisma opens a fresh
+      // pooled connection. Retry only this bounded recovery probe, not task execution.
+      let reconnected = false;
+      for (let attempt = 0; attempt < 5 && !reconnected; attempt += 1) {
+        try {
+          await workerDb.$queryRaw`SELECT 1`;
+          reconnected = true;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }
+      expect(reconnected).toBe(true);
+
+      const worker = new BackgroundTaskWorker(workerDb, 'postgres-session-recovery-worker');
+      await expect(worker.runOnce()).resolves.toBe(true);
+
+      const persisted = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
+      expect(persisted.status).toBe('SUCCEEDED');
+      expect(persisted.attempts).toBe(1);
+      expect(persisted.leaseVersion).toBe(1);
+    } finally {
+      await workerDb.$disconnect();
+    }
+  });
 });
