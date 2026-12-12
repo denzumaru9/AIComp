@@ -84,14 +84,24 @@ describe.skipIf(!databaseUrl || process.env.AICOMP_TEST_DB_ROLE_BOUNDARY !== 'tr
         });
         expect(audit).toHaveLength(2);
 
-        const privileges = await db.$queryRaw<Array<{ canUpdateCreator: boolean; canDeleteTask: boolean; canCreateSchema: boolean }>>`
+        const privileges = await db.$queryRaw<Array<{
+          canUpdateCreator: boolean;
+          canUpdateTaskOwner: boolean;
+          canUpdateTaskStatus: boolean;
+          canDeleteTask: boolean;
+          canCreateSchema: boolean;
+        }>>`
           SELECT
             has_table_privilege(${roleName}, '"Creator"', 'UPDATE') AS "canUpdateCreator",
+            has_column_privilege(${roleName}, '"BackgroundTask"', 'creatorId', 'UPDATE') AS "canUpdateTaskOwner",
+            has_column_privilege(${roleName}, '"BackgroundTask"', 'status', 'UPDATE') AS "canUpdateTaskStatus",
             has_table_privilege(${roleName}, '"BackgroundTask"', 'DELETE') AS "canDeleteTask",
             has_schema_privilege(${roleName}, 'public', 'CREATE') AS "canCreateSchema"
         `;
         expect(privileges[0]).toEqual({
           canUpdateCreator: false,
+          canUpdateTaskOwner: false,
+          canUpdateTaskStatus: true,
           canDeleteTask: false,
           canCreateSchema: false,
         });
