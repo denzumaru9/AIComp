@@ -125,11 +125,11 @@ if grep -Eq '^AICOMP_BACKGROUND_WORKER_ENABLED=false$' .env; then
   log "Embedded worker dinonaktifkan; menjalankan worker terpisah"
   pnpm --filter @aicomp/orchestrator dev:worker &
   WORKER_PID=$!
-  printf '%s\\n' "$WORKER_PID" > .aicomp-worker.pid
+  printf '%s\n' "$WORKER_PID" > .aicomp-worker.pid
 fi
 
 pnpm dev &
 DEV_PID=$!
-printf '%s\\n' "$DEV_PID" > .aicomp-dev.pid
+printf '%s\n' "$DEV_PID" > .aicomp-dev.pid
 log "PID proses dicatat; gunakan bash stop.sh untuk menghentikan semua layanan."
 wait "$DEV_PID"
