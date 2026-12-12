@@ -15,6 +15,11 @@ export interface MarketingDraft {
 
 const SENSITIVE_TARGETING = /\b(religion|religious|race|racial|ethnicity|ethnic|political|politics|sex|gender|gender identity|sexual orientation|disability|disabled|medical condition|medical status|health condition|health status|diagnosis|mental health|pregnan|biometric|genetic|agama|suku|ras|etnis|politik|jenis kelamin|identitas gender|orientasi seksual|disabilitas|cacat|kondisi medis|status medis|kondisi kesehatan|status kesehatan|penyakit|diagnosis|kesehatan mental|hamil|kehamilan|biometrik|genetik)\b/i;
 
+function containsSensitiveTargeting(value: string): boolean {
+  // Treat common separators as spaces so punctuation cannot trivially split a protected trait.
+  return SENSITIVE_TARGETING.test(value.replace(/[_-]+/g, ' '));
+}
+
 function bounded(value: unknown, field: string, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max) throw new TypeError(`${field} must be a non-empty string up to ${max} characters`);
   return value.trim();
@@ -34,9 +39,9 @@ export function assembleMarketingDraft(input: MarketingDraftInput): MarketingDra
   bounded(blueprint.desiredOutcome, 'blueprint.desiredOutcome', 2000);
   if (!['SOCIAL_POST', 'EMAIL_DRAFT', 'LANDING_PAGE_OUTLINE'].includes(input.channel)) throw new TypeError('channel is invalid');
   const audienceHypothesis = bounded(input.audienceHypothesis, 'audienceHypothesis', 300);
-  if (SENSITIVE_TARGETING.test(audienceHypothesis)) throw new TypeError('audienceHypothesis must not target sensitive or protected traits');
+  if (containsSensitiveTargeting(audienceHypothesis)) throw new TypeError('audienceHypothesis must not target sensitive or protected traits');
   const contentGoal = bounded(input.contentGoal, 'contentGoal', 300);
-  if (SENSITIVE_TARGETING.test(contentGoal)) throw new TypeError('contentGoal must not use sensitive or protected traits');
+  if (containsSensitiveTargeting(contentGoal)) throw new TypeError('contentGoal must not use sensitive or protected traits');
   if (!Array.isArray(blueprint.evidenceSnapshot) || blueprint.evidenceSnapshot.length > 50) throw new TypeError('blueprint evidenceSnapshot must be an array of at most 50 items');
   const seen = new Set<string>();
   const evidence = blueprint.evidenceSnapshot.map((item: unknown) => {
@@ -53,7 +58,7 @@ export function assembleMarketingDraft(input: MarketingDraftInput): MarketingDra
   if (!Array.isArray(assumptions) || assumptions.length > 20) throw new TypeError('creatorAssumptions must contain at most 20 items');
   const creatorAssumptions = assumptions.map((item) => {
     const assumption = bounded(item, 'creatorAssumption', 500);
-    if (SENSITIVE_TARGETING.test(assumption)) throw new TypeError('creatorAssumptions must not contain sensitive or protected-trait targeting');
+    if (containsSensitiveTargeting(assumption)) throw new TypeError('creatorAssumptions must not contain sensitive or protected-trait targeting');
     return assumption;
   });
   return {
