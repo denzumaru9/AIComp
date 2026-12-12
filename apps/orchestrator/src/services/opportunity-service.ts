@@ -14,9 +14,15 @@ function requiredText(value: unknown, field: string, max: number): string {
   return value.trim();
 }
 
+
 async function assertNotEmergencyStopped(tx: Prisma.TransactionClient, creatorId: string): Promise<void> {
-  const state = await tx.creatorSafetyState.findUnique({ where: { creatorId }, select: { emergencyStopped: true } });
-  if (state?.emergencyStopped) throw new AuthError('JARVIS is stopped by the creator emergency control', 423);
+  const state = await tx.creatorSafetyState.findUnique({
+    where: { creatorId },
+    select: { emergencyStopped: true },
+  });
+  if (state?.emergencyStopped) {
+    throw new AuthError('JARVIS is stopped by the creator emergency control', 423);
+  }
 }
 
 export class OpportunityService {
@@ -96,7 +102,7 @@ export class OpportunityService {
         data: { creatorId, action: 'opportunity.create', outcome: 'success', metadata: { opportunityId: record.id, assessmentStatus: assessment.status, evidenceReferenceIds } },
       });
       return record;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async list(creatorId: string, limit = 20) {
@@ -182,7 +188,7 @@ export class OpportunityService {
         },
       });
       return tx.opportunityRecord.findFirst({ where: { id, creatorId }, include: { evidenceReferences: true } });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async get(creatorId: string, id: string) {
@@ -233,6 +239,6 @@ export class OpportunityService {
       await tx.securityAuditLog.create({
         data: { creatorId, action: 'opportunity.delete', outcome: 'success', metadata: { opportunityId: id } },
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 }
