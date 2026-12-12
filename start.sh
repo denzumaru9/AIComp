@@ -19,13 +19,15 @@ is_aicomp_dev_process() {
   [[ "$process_cwd" == "$ROOT_DIR" && "$command_line" == *pnpm*dev* ]]
 }
 
-if [[ -f .aicomp-dev.pid ]]; then
-  EXISTING_PID="$(cat .aicomp-dev.pid)"
-  if [[ "$EXISTING_PID" =~ ^[0-9]+$ ]] && kill -0 "$EXISTING_PID" 2>/dev/null && is_aicomp_dev_process "$EXISTING_PID"; then
-    fail "AIComp development server tampaknya sudah berjalan (PID $EXISTING_PID). Gunakan bash stop.sh sebelum memulai ulang."
+for pid_file in .aicomp-dev.pid .aicomp-worker.pid; do
+  if [[ -f "$pid_file" ]]; then
+    EXISTING_PID="$(cat "$pid_file")"
+    if [[ "$EXISTING_PID" =~ ^[0-9]+$ ]] && kill -0 "$EXISTING_PID" 2>/dev/null && is_aicomp_dev_process "$EXISTING_PID"; then
+      fail "Layanan AIComp tampaknya sudah berjalan (PID $EXISTING_PID). Gunakan bash stop.sh sebelum memulai ulang."
+    fi
+    rm -f "$pid_file"
   fi
-  rm -f .aicomp-dev.pid
-fi
+done
 
 command -v docker >/dev/null 2>&1 || fail "Docker tidak ditemukan. Aktifkan Docker/Codespaces."
 command -v pnpm >/dev/null 2>&1 || fail "pnpm tidak ditemukan."
@@ -88,13 +90,11 @@ pnpm --filter @aicomp/orchestrator exec prisma validate
 pnpm db:generate
 pnpm db:migrate
 
-log "Menjalankan dashboard dan orchestrator"
+log "Menjalankan layanan AIComp"
 log "Dashboard: http://localhost:3000 | Orchestrator: http://localhost:4000"
-log "PID dicatat di .aicomp-dev.pid agar bisa dihentikan dengan bash stop.sh."
 
-pnpm dev &
-DEV_PID=$!
-printf '%s\n' "$DEV_PID" > .aicomp-dev.pid
+DEV_PID=""
+WORKER_PID=""
 
 terminate_tree() {
   local parent="$1"
@@ -109,9 +109,27 @@ terminate_tree() {
 
 cleanup() {
   log "Menghentikan proses development..."
-  terminate_tree "$DEV_PID"
-  wait "$DEV_PID" 2>/dev/null || true
-  rm -f .aicomp-dev.pid
+  if [[ -n "$DEV_PID" ]]; then
+    terminate_tree "$DEV_PID"
+    wait "$DEV_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$WORKER_PID" ]]; then
+    terminate_tree "$WORKER_PID"
+    wait "$WORKER_PID" 2>/dev/null || true
+  fi
+  rm -f .aicomp-dev.pid .aicomp-worker.pid
 }
 trap cleanup EXIT INT TERM
+
+if grep -Eq '^AICOMP_BACKGROUND_WORKER_ENABLED=false$' .env; then
+  log "Embedded worker dinonaktifkan; menjalankan worker terpisah"
+  pnpm dev:worker &
+  WORKER_PID=$!
+  printf '%s\\n' "$WORKER_PID" > .aicomp-worker.pid
+fi
+
+pnpm dev &
+DEV_PID=$!
+printf '%s\\n' "$DEV_PID" > .aicomp-dev.pid
+log "PID proses dicatat; gunakan bash stop.sh untuk menghentikan semua layanan."
 wait "$DEV_PID"
