@@ -507,7 +507,7 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
       expect(backend[0]?.pid).toEqual(expect.any(Number));
 
       const terminated = await db.$queryRaw<Array<{ terminated: boolean }>>`
-        SELECT pg_terminate_backend(${backend[0]!.pid}) AS terminated
+        SELECT pg_terminate_backend(${backend[0]!.pid}::integer) AS terminated
       `;
       expect(terminated[0]?.terminated).toBe(true);
 
