@@ -112,7 +112,8 @@ export function createCreatorAuthHandler(
     const isProduction = process.env.NODE_ENV === 'production';
     const isLocalDevelopmentOrigin = !isProduction && (origin === 'http://localhost:3000' || origin === 'http://localhost:3001');
     const isCodespacesDevelopmentOrigin = !isProduction && Boolean(origin && /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin));
-    const allowedOrigin = !origin || origin === process.env.AICOMP_WEB_ORIGIN || isLocalDevelopmentOrigin || isCodespacesDevelopmentOrigin;
+    const configuredWebOrigin = process.env.AICOMP_WEB_ORIGIN ?? process.env.RENDER_EXTERNAL_URL;
+    const allowedOrigin = !origin || origin === configuredWebOrigin || isLocalDevelopmentOrigin || isCodespacesDevelopmentOrigin;
     if (!allowedOrigin) { send(res, 403, { error: 'Origin is not allowed' }); return true; }
     if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
