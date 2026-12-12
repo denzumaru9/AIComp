@@ -26,6 +26,9 @@ export class ProductServiceBlueprintService {
         (!Array.isArray(body.creatorAssumptions) || body.creatorAssumptions.length > 30)) {
       throw new AuthError('creatorAssumptions must contain at most 30 items', 400);
     }
+    const creatorAssumptions = (body.creatorAssumptions ?? []).map((value, index) =>
+      text(value, `creatorAssumptions[${index}]`, 1000),
+    );
     return this.db.$transaction(async (tx) => {
     const opportunity = await tx.opportunityRecord.findFirst({
       where: { id: opportunityId, creatorId },
@@ -50,7 +53,7 @@ export class ProductServiceBlueprintService {
       customerSegment: text(body.customerSegment, 'customerSegment', 300),
       problemStatement: text(body.problemStatement, 'problemStatement', 2000),
       desiredOutcome: text(body.desiredOutcome, 'desiredOutcome', 2000),
-      creatorAssumptions: (body.creatorAssumptions ?? []) as string[],
+      creatorAssumptions,
       evidence: opportunity.evidenceReferences.flatMap((link) => {
         const excerpt = link.evidenceReference.excerpt;
         if (!excerpt?.trim()) return [];
