@@ -118,7 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           env -u AICOMP_AUTH_SECRET AICOMP_BACKGROUND_WORKER_ID=ci-isolated-worker \
-            pnpm --filter @aicomp/orchestrator start:worker > /tmp/aicomp-worker.log 2>&1 &
+            node apps/orchestrator/dist/background-worker.js > /tmp/aicomp-worker.log 2>&1 &
           worker_pid=$!
           cleanup() {
             if kill -0 "$worker_pid" 2>/dev/null; then
