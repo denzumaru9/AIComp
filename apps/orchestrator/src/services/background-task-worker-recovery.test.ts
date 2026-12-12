@@ -30,6 +30,12 @@ describe('BackgroundTaskWorker crash recovery', () => {
 
     await expect(worker.runOnce(now)).resolves.toBe(false);
 
+    expect(db.backgroundTask.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { status: 'RUNNING', leaseExpiresAt: { lte: now } },
+    }));
+    expect(db.backgroundTask.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ status: { in: ['QUEUED', 'RETRY_WAIT'] }, nextRunAt: { lte: now } }),
+    }));
     expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         id: expiredTask.id,
