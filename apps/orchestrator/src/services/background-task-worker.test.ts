@@ -144,4 +144,37 @@ describe('BackgroundTaskWorker', () => {
     expect(db.$queryRaw).not.toHaveBeenCalled();
   });
 
+
+  it('ignores an expired-lease recovery when its fencing token is stale', async () => {
+    const staleLease = {
+      id: 'task-stale', creatorId: 'creator-a', leaseOwner: 'old-worker',
+      leaseVersion: 2, attempts: 1, maxAttempts: 3,
+    };
+    const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const tx = {
+      backgroundTask: { updateMany },
+      securityAuditLog: { create: auditCreate },
+    };
+    const db = {
+      backgroundTask: {
+        findMany: vi.fn().mockResolvedValue([staleLease]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-new');
+
+    await expect(worker.runOnce(new Date('2026-12-12T00:00:00.000Z'))).resolves.toBe(false);
+
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: 'task-stale',
+        leaseOwner: 'old-worker',
+        leaseVersion: 2,
+      }),
+    }));
+    expect(auditCreate).not.toHaveBeenCalled();
+  });
+
 });
