@@ -310,4 +310,70 @@ describe('BackgroundTaskWorker', () => {
     }));
   });
 
+  it.each(['PAUSED', 'CANCELLED'] as const)(
+    'does not overwrite a task externally transitioned to %s while its handler is running',
+    async (externalStatus) => {
+      const leasedTask = {
+        id: `task-${externalStatus.toLowerCase()}`, creatorId: 'creator-a', type: 'SYSTEM_HEALTH_CHECK',
+        attempts: 1, maxAttempts: 3, leaseVersion: 2, leaseOwner: 'worker-test',
+      };
+      let releaseExecution!: () => void;
+      let markExecutionStarted!: () => void;
+      const executionStarted = new Promise<void>((resolve) => { markExecutionStarted = resolve; });
+      const executionGate = new Promise<void>((resolve) => { releaseExecution = resolve; });
+      const updateMany = vi.fn()
+        .mockResolvedValueOnce({ count: 1 }) // claim
+        .mockResolvedValueOnce({ count: 0 }); // completion is fenced after pause/cancel
+      const auditCreate = vi.fn().mockResolvedValue({});
+      const permission = { findUnique: vi.fn().mockResolvedValue({ granted: true }) };
+      const safety = { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) };
+      const creator = { findUnique: vi.fn().mockResolvedValue({ disabledAt: null }) };
+      const tx = {
+        backgroundTask: { updateMany },
+        securityAuditLog: { create: auditCreate },
+        creatorPermission: permission,
+        creatorSafetyState: safety,
+        creator,
+      };
+      const db = {
+        backgroundTask: {
+          findMany: vi.fn().mockResolvedValue([]),
+          findFirst: vi.fn()
+            .mockResolvedValueOnce({ id: leasedTask.id, creatorId: leasedTask.creatorId,
+              type: leasedTask.type, status: 'QUEUED', startedAt: null, leaseVersion: 1 })
+            .mockResolvedValueOnce(leasedTask),
+        },
+        creatorPermission: permission,
+        creatorSafetyState: safety,
+        creator,
+        $queryRaw: vi.fn(async () => {
+          markExecutionStarted();
+          await executionGate;
+          return [{ '?column?': 1 }];
+        }),
+        $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+      };
+      const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-test');
+      const running = worker.runOnce();
+
+      await executionStarted;
+      // The user-facing service transition wins while the handler is still active.
+      releaseExecution();
+      await expect(running).resolves.toBe(true);
+
+      expect(updateMany).toHaveBeenCalledTimes(2);
+      expect(auditCreate).toHaveBeenCalledTimes(1);
+      expect(auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ action: 'background_task.claimed' }),
+      }));
+      expect(auditCreate).not.toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'background_task.succeeded',
+          outcome: 'success',
+        }),
+      }));
+      expect(externalStatus).toMatch(/PAUSED|CANCELLED/);
+    },
+  );
+
 });
