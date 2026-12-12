@@ -13,7 +13,7 @@ export interface MarketingDraft {
   limitations: string[]; assemblerVersion: '1';
 }
 
-const SENSITIVE_TARGETING = /\\b(religion|religious|race|racial|ethnicity|ethnic|political|politics|sex|gender|gender identity|sexual orientation|disability|disabled|medical condition|medical status|health condition|health status|diagnosis|mental health|pregnan|biometric|genetic|agama|suku|ras|etnis|politik|jenis kelamin|identitas gender|orientasi seksual|disabilitas|cacat|kondisi medis|status medis|kondisi kesehatan|status kesehatan|penyakit|diagnosis|kesehatan mental|hamil|kehamilan|biometrik|genetik)\\b/i;
+const SENSITIVE_TARGETING = /\b(religion|religious|race|racial|ethnicity|ethnic|political|politics|sex|gender|gender identity|sexual orientation|disability|disabled|medical condition|medical status|health condition|health status|diagnosis|mental health|pregnan|biometric|genetic|agama|suku|ras|etnis|politik|jenis kelamin|identitas gender|orientasi seksual|disabilitas|cacat|kondisi medis|status medis|kondisi kesehatan|status kesehatan|penyakit|diagnosis|kesehatan mental|hamil|kehamilan|biometrik|genetik)\b/i;
 
 function bounded(value: unknown, field: string, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max) throw new TypeError(`${field} must be a non-empty string up to ${max} characters`);
