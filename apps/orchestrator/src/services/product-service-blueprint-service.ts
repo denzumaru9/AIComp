@@ -108,6 +108,7 @@ export class ProductServiceBlueprintService {
     if (!allowed.includes(body.status as typeof allowed[number])) {
       throw new AuthError('status must be APPROVED_FOR_PLANNING or REJECTED', 400);
     }
+    const status = body.status as typeof allowed[number];
     const note = body.note === undefined || body.note === null ? null : text(body.note, 'note', 2000);
     return this.db.$transaction(async (tx) => {
       const current = await tx.productServiceBlueprint.findFirst({ where: { id, creatorId } });
@@ -116,11 +117,11 @@ export class ProductServiceBlueprintService {
         throw new AuthError('Blueprint cannot be reviewed in its current state', 409);
       }
       const updated = await tx.productServiceBlueprint.update({
-        where: { id }, data: { status: body.status as typeof allowed[number], reviewNote: note, reviewedAt: new Date() },
+        where: { id }, data: { status, reviewNote: note, reviewedAt: new Date() },
       });
       await tx.securityAuditLog.create({
         data: { creatorId, action: 'product_service_blueprint.review', outcome: 'success',
-          metadata: { blueprintId: id, status: body.status } },
+          metadata: { blueprintId: id, status } },
       });
       return updated;
     });
