@@ -74,8 +74,8 @@ export function createCreatorIntelligenceHandler(
       const path = url.pathname;
       const isRead = method === 'GET';
       const opportunityMutation = (path === '/creator/opportunities' && method === 'POST')
-        || (/^\\/creator\\/opportunities\\/[^/]+\\/review$/.test(path) && method === 'PATCH')
-        || (/^\\/creator\\/opportunities\\/[^/]+$/.test(path) && method === 'DELETE');
+        || (/^\/creator\/opportunities\/[^/]+\/review$/.test(path) && method === 'PATCH')
+        || (/^\/creator\/opportunities\/[^/]+$/.test(path) && method === 'DELETE');
       if (opportunityMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
       if (!path.startsWith('/creator/integrations/')) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
