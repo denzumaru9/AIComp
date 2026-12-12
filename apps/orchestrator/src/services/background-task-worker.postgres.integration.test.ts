@@ -511,18 +511,21 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
       `;
       expect(terminated[0]?.terminated).toBe(true);
 
-      // A server-side connection reset may surface once before Prisma opens a fresh
-      // pooled connection. Retry only this bounded recovery probe, not task execution.
+      // PostgreSQL may take longer than one short poll for the pool to discard
+      // the terminated socket and establish a replacement. Keep recovery bounded,
+      // and retry only this read-only probe (never task execution).
       let reconnected = false;
-      for (let attempt = 0; attempt < 5 && !reconnected; attempt += 1) {
+      let lastConnectionError: unknown;
+      for (let attempt = 0; attempt < 20 && !reconnected; attempt += 1) {
         try {
           await workerDb.$queryRaw`SELECT 1`;
           reconnected = true;
-        } catch {
-          await new Promise((resolve) => setTimeout(resolve, 100));
+        } catch (error) {
+          lastConnectionError = error;
+          if (attempt < 19) await new Promise((resolve) => setTimeout(resolve, 250));
         }
       }
-      expect(reconnected).toBe(true);
+      expect(reconnected, `Prisma did not restore a connection after backend termination: ${String(lastConnectionError)}`).toBe(true);
 
       const worker = new BackgroundTaskWorker(workerDb, 'postgres-session-recovery-worker');
       await expect(worker.runOnce()).resolves.toBe(true);
