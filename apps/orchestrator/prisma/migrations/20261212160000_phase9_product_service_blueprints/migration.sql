@@ -39,3 +39,13 @@ CREATE INDEX "ProductServiceBlueprint_creatorId_status_updatedAt_idx"
   ON "ProductServiceBlueprint"("creatorId", "status", "updatedAt");
 CREATE INDEX "ProductServiceBlueprint_opportunityId_creatorId_createdAt_idx"
   ON "ProductServiceBlueprint"("opportunityId", "creatorId", "createdAt");
+
+-- Grant the dedicated blueprint permissions to existing Creator accounts.
+INSERT INTO "CreatorPermission" ("creatorId", "resource", "action", "granted")
+SELECT c."id", p."resource", p."action", TRUE
+FROM "Creator" c
+CROSS JOIN (VALUES
+  ('product_service_blueprint', 'read'),
+  ('product_service_blueprint', 'manage')
+) AS p("resource", "action")
+ON CONFLICT ("creatorId", "resource", "action") DO NOTHING;
