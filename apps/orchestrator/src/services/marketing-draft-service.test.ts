@@ -83,7 +83,7 @@ describe('MarketingDraftService', () => {
       },
       securityAuditLog: { create: vi.fn() },
     };
-    const db = { $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)) };
+    const db = { $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>, options: unknown) => { expect(options).toEqual({ isolationLevel: 'Serializable' }); return callback(tx); }) };
     const service = new MarketingDraftService(db as unknown as PrismaClient);
     await expect(service.review('creator-a', 'draft-a', { status: 'APPROVED' })).rejects.toMatchObject({ statusCode: 409 });
     expect(tx.marketingDraft.updateMany).toHaveBeenCalledWith(expect.objectContaining({
@@ -117,7 +117,7 @@ describe('MarketingDraftService', () => {
       marketingDraft: { updateMany: vi.fn(), findFirst: vi.fn() },
       securityAuditLog: { create: vi.fn() },
     };
-    const db = { $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)) };
+    const db = { $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>, options: unknown) => { expect(options).toEqual({ isolationLevel: 'Serializable' }); return callback(tx); }) };
     const service = new MarketingDraftService(db as unknown as PrismaClient);
     await expect(service.review('creator-a', 'draft-a', { status: 'APPROVED' })).rejects.toMatchObject({ statusCode: 423 });
     expect(tx.marketingDraft.updateMany).not.toHaveBeenCalled();
