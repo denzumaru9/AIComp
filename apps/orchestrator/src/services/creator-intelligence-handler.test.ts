@@ -497,8 +497,27 @@ describe('background task lifecycle summary HTTP boundary', () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ summary });
-    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'background_task', 'read');
+    expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-authenticated', 'background_task', 'read');
+    expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-authenticated', 'creator_context', 'read');
     expect(backgroundTasks.summary).toHaveBeenCalledWith('creator-authenticated');
+  });
+
+  it('denies task summary access when Creator-context read permission is absent', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockImplementation(async (_creatorId: string, resource: string) => {
+        if (resource === 'creator_context') throw new AuthError('Forbidden', 403);
+      }),
+    } as unknown as CreatorAuthService;
+    const backgroundTasks = { summary: vi.fn() };
+    const base = await start(auth, backgroundTasks);
+    const response = await fetch(`${base}/creator/background-tasks/summary`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(response.status).toBe(403);
+    expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-authenticated', 'background_task', 'read');
+    expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-authenticated', 'creator_context', 'read');
+    expect(backgroundTasks.summary).not.toHaveBeenCalled();
   });
 });
 
