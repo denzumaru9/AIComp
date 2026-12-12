@@ -9,7 +9,7 @@ This document keeps the first Business Automation Engine delivery bounded. It su
 - Explicit allowlist of executable task types; V1 permits only the read-only `SYSTEM_HEALTH_CHECK`.
 - Lease ownership, fencing tokens, heartbeat/renewal, and rejection of stale or expired owners.
 - Bounded retry behavior and retry-budget enforcement.
-- Permission, disabled-state, and Emergency Stop rechecks before execution.
+- Both `background_task:manage` and `creator_context:manage` permission, disabled-state, and Emergency Stop rechecks before execution and again at completion.
 - Atomic audit records for lifecycle and execution transitions.
 - Graceful worker shutdown.
 - PostgreSQL integration coverage for task claim/completion, lease fencing/recovery, concurrent claims, least-privilege worker access, and recovery of the same worker Prisma client after a transient TCP/network outage.
