@@ -72,6 +72,19 @@ describe('marketing draft assembler', () => {
     }
   });
 
+  it('rejects sensitive targeting when common separators split protected traits', () => {
+    for (const phrase of [
+      'Target berdasarkan status-kesehatan',
+      'Target berdasarkan status_kesehatan',
+      'Target based on medical-status',
+      'Target based on medical_status',
+    ]) {
+      expect(() => assembleMarketingDraft({
+        ...base, audienceHypothesis: phrase,
+      })).toThrow(/sensitive or protected traits/);
+    }
+  });
+
   it('rejects sensitive-trait targeting hidden in Creator assumptions', () => {
     expect(() => assembleMarketingDraft({
       ...base, creatorAssumptions: ['Exclude customers based on medical condition'],
