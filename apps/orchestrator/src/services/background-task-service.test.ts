@@ -117,7 +117,7 @@ describe('BackgroundTaskService', () => {
 
     const tooEarly = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const tooLate = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000).toISOString();
-    for (const runAt of ['not-a-date', tooEarly, tooLate]) {
+    for (const runAt of ['not-a-date', '2026-12-12', 'December 12, 2026', '2026-02-30T12:00:00Z', tooEarly, tooLate]) {
       await expect(service.create('creator-a', {
         type: 'SYSTEM_HEALTH_CHECK', title: 'Check', runAt,
       }, 'health-check-schedule')).rejects.toMatchObject({ statusCode: 400 });
