@@ -17,8 +17,7 @@ RUN corepack enable \
   && corepack prepare pnpm@9.15.0 --activate \
   && pnpm install --frozen-lockfile \
   && pnpm db:generate \
-  && pnpm --filter @aicomp/orchestrator build \
-  && pnpm --filter @aicomp/web build
+  && pnpm build
 
 ENV NODE_ENV=production
 
