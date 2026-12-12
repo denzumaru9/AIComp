@@ -26,7 +26,7 @@ describe('BackgroundTaskService', () => {
   });
 
   it('replays an existing idempotency key without duplicating a task', async () => {
-    const existing = { id: 'task-a', creatorId: 'creator-a' };
+    const existing = { id: 'task-a', creatorId: 'creator-a', type: 'SYSTEM_HEALTH_CHECK', title: 'Check', runAt: new Date() };
     const db = { backgroundTask: { findFirst: vi.fn().mockResolvedValue(existing) }, $transaction: vi.fn() };
     const service = new BackgroundTaskService(db as unknown as PrismaClient);
     await expect(service.create('creator-a', { type: 'SYSTEM_HEALTH_CHECK', title: 'Check' }, 'health-check-001'))
@@ -34,8 +34,22 @@ describe('BackgroundTaskService', () => {
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 
+  it('rejects reuse of an idempotency key with a different request', async () => {
+    const existing = {
+      id: 'task-original', creatorId: 'creator-a', type: 'SYSTEM_HEALTH_CHECK',
+      title: 'Original title', runAt: new Date('2026-12-12T00:00:00.000Z'),
+    };
+    const db = { backgroundTask: { findFirst: vi.fn().mockResolvedValue(existing) }, $transaction: vi.fn() };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+
+    await expect(service.create('creator-a', {
+      type: 'SYSTEM_HEALTH_CHECK', title: 'Different title',
+    }, 'health-check-001')).rejects.toMatchObject({ statusCode: 409 });
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
   it('replays a concurrent create after the unique idempotency constraint wins', async () => {
-    const committed = { id: 'task-race', creatorId: 'creator-a' };
+    const committed = { id: 'task-race', creatorId: 'creator-a', type: 'SYSTEM_HEALTH_CHECK', title: 'Check', runAt: new Date() };
     const db = {
       backgroundTask: { findFirst: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(committed) },
       $transaction: vi.fn().mockRejectedValue(Object.assign(new Error('Unique constraint'), { code: 'P2002' })),
