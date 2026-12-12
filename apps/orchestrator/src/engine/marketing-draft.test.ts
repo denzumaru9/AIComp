@@ -59,6 +59,12 @@ describe('marketing draft assembler', () => {
     }
   });
 
+  it('rejects sensitive-trait targeting hidden in Creator assumptions', () => {
+    expect(() => assembleMarketingDraft({
+      ...base, creatorAssumptions: ['Exclude customers based on medical condition'],
+    })).toThrow(/sensitive or protected-trait targeting/);
+  });
+
   it('rejects empty, duplicate, or oversized evidence snapshots', () => {
     expect(() => assembleMarketingDraft({
       ...base, blueprint: { ...base.blueprint, evidenceSnapshot: [] },
