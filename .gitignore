@@ -13,3 +13,4 @@ dist/
 
 # Local development process tracking
 .aicomp-dev.pid
+.aicomp-worker.pid
