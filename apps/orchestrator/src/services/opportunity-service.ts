@@ -14,6 +14,11 @@ function requiredText(value: unknown, field: string, max: number): string {
   return value.trim();
 }
 
+async function assertNotEmergencyStopped(tx: Prisma.TransactionClient, creatorId: string): Promise<void> {
+  const state = await tx.creatorSafetyState.findUnique({ where: { creatorId }, select: { emergencyStopped: true } });
+  if (state?.emergencyStopped) throw new AuthError('JARVIS is stopped by the creator emergency control', 423);
+}
+
 export class OpportunityService {
   constructor(private readonly db: PrismaClient) {}
 
@@ -45,6 +50,7 @@ export class OpportunityService {
     const components: Prisma.InputJsonValue | typeof Prisma.JsonNull = assessment.components
       ? assessment.components as Prisma.InputJsonValue : Prisma.JsonNull;
     return this.db.$transaction(async (tx) => {
+      await assertNotEmergencyStopped(tx, creatorId);
       const verifiedEvidence = await tx.evidenceReference.findMany({
         where: {
           creatorId,
@@ -156,6 +162,7 @@ export class OpportunityService {
       return { evidenceReferenceId, quality: item.quality as typeof allowedQuality[number], qualityNote };
     });
     return this.db.$transaction(async (tx) => {
+      await assertNotEmergencyStopped(tx, creatorId);
       const updated = await tx.opportunityRecord.updateMany({
         where: { id, creatorId },
         data: { reviewStatus: body.status as typeof statuses[number], reviewNote: note, reviewedAt: new Date() },
@@ -220,6 +227,7 @@ export class OpportunityService {
 
   async delete(creatorId: string, id: string) {
     await this.db.$transaction(async (tx) => {
+      await assertNotEmergencyStopped(tx, creatorId);
       const deleted = await tx.opportunityRecord.deleteMany({ where: { id, creatorId } });
       if (deleted.count !== 1) throw new AuthError('Opportunity not found', 404);
       await tx.securityAuditLog.create({

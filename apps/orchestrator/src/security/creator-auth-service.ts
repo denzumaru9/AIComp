@@ -445,13 +445,15 @@ export class CreatorAuthService {
     if (key === 'security:manage' && !granted) {
       throw new AuthError('The account owner cannot revoke their own emergency security control', 400);
     }
-    await this.db.creatorPermission.upsert({
-      where: { creatorId_resource_action: { creatorId, resource, action } },
-      create: { creatorId, resource, action, granted },
-      update: { granted },
-    });
-    await this.db.securityAuditLog.create({
-      data: { creatorId, action: 'creator.permission.update', outcome: 'success', metadata: { resource, action, granted } },
+    await this.db.$transaction(async (tx) => {
+      await tx.creatorPermission.upsert({
+        where: { creatorId_resource_action: { creatorId, resource, action } },
+        create: { creatorId, resource, action, granted },
+        update: { granted },
+      });
+      await tx.securityAuditLog.create({
+        data: { creatorId, action: 'creator.permission.update', outcome: 'success', metadata: { resource, action, granted } },
+      });
     });
   }
 
