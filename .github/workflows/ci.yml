@@ -90,6 +90,9 @@ jobs:
       - name: Build workspace
         run: pnpm build
 
+      - name: Build free-hosting Docker image
+        run: docker build --tag aicomp-free-prototype .
+
       - name: Smoke-test orchestrator health endpoint
         run: |
           set -euo pipefail
