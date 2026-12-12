@@ -510,7 +510,18 @@ describe('background task lifecycle summary HTTP boundary', () => {
       }),
     } as unknown as CreatorAuthService;
     const backgroundTasks = { summary: vi.fn() };
-    const base = await start(auth, backgroundTasks);
+    const handler = createCreatorIntelligenceHandler(
+      {} as PrismaClient, auth, {} as CreatorIntelligenceService,
+      undefined, undefined, undefined, undefined, undefined,
+      backgroundTasks as unknown as import('./background-task-service.js').BackgroundTaskService,
+    );
+    server = createServer((req, res) => {
+      void handler(req, res).then((handled) => {
+        if (!handled) { res.writeHead(404); res.end(); }
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const response = await fetch(`${base}/creator/background-tasks/summary`, {
       headers: { Authorization: 'Bearer test-token' },
     });
