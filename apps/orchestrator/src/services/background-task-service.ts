@@ -97,8 +97,15 @@ export class BackgroundTaskService {
       where: { creatorId },
       _count: { _all: true },
     });
-    const byStatus = Object.fromEntries(grouped.map((item) => [item.status, item._count._all]));
-    const total = grouped.reduce((sum, item) => sum + item._count._all, 0);
+    const statuses = ['QUEUED', 'RUNNING', 'RETRY_WAIT', 'WAITING_FOR_APPROVAL', 'PAUSED',
+      'SUCCEEDED', 'FAILED', 'CANCELLED'] as const;
+    const byStatus = Object.fromEntries(statuses.map((status) => [status, 0])) as Record<(typeof statuses)[number], number>;
+    for (const item of grouped) {
+      if (Object.prototype.hasOwnProperty.call(byStatus, item.status)) {
+        byStatus[item.status as (typeof statuses)[number]] = item._count._all;
+      }
+    }
+    const total = statuses.reduce((sum, status) => sum + byStatus[status], 0);
     return {
       total,
       byStatus,
