@@ -125,13 +125,16 @@ export class BackgroundTaskWorker {
       // Recheck the safety gate in the same serializable transaction as completion.
       // This prevents a stale pre-execution permission check from overriding a newer stop.
       if (recheckCreatorState) {
-        const [permission, safety, creator] = await Promise.all([
+        const [taskPermission, contextPermission, safety, creator] = await Promise.all([
           tx.creatorPermission.findUnique({ where: { creatorId_resource_action: {
             creatorId: task.creatorId, resource: 'background_task', action: 'manage' } }, select: { granted: true } }),
+          tx.creatorPermission.findUnique({ where: { creatorId_resource_action: {
+            creatorId: task.creatorId, resource: 'creator_context', action: 'manage' } }, select: { granted: true } }),
           tx.creatorSafetyState.findUnique({ where: { creatorId: task.creatorId }, select: { emergencyStopped: true } }),
           tx.creator.findUnique({ where: { id: task.creatorId }, select: { disabledAt: true } }),
         ]);
-        const blocked = !permission?.granted || safety?.emergencyStopped || !creator || creator.disabledAt;
+        const blocked = !taskPermission?.granted || !contextPermission?.granted
+          || safety?.emergencyStopped || !creator || creator.disabledAt;
         if (blocked) {
           nextData = {
             status: 'PAUSED',
@@ -229,13 +232,16 @@ export class BackgroundTaskWorker {
     });
     if (!task) return false;
 
-    const [permission, safety, creator] = await Promise.all([
+    const [taskPermission, contextPermission, safety, creator] = await Promise.all([
       this.db.creatorPermission.findUnique({ where: { creatorId_resource_action: {
         creatorId: task.creatorId, resource: 'background_task', action: 'manage' } }, select: { granted: true } }),
+      this.db.creatorPermission.findUnique({ where: { creatorId_resource_action: {
+        creatorId: task.creatorId, resource: 'creator_context', action: 'manage' } }, select: { granted: true } }),
       this.db.creatorSafetyState.findUnique({ where: { creatorId: task.creatorId }, select: { emergencyStopped: true } }),
       this.db.creator.findUnique({ where: { id: task.creatorId }, select: { disabledAt: true } }),
     ]);
-    if (!permission?.granted || safety?.emergencyStopped || !creator || creator.disabledAt) {
+    if (!taskPermission?.granted || !contextPermission?.granted
+      || safety?.emergencyStopped || !creator || creator.disabledAt) {
       const transitioned = await this.auditedTransition(task, {
         status: 'PAUSED', leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
         errorCode: safety?.emergencyStopped ? 'CREATOR_EMERGENCY_STOP'
