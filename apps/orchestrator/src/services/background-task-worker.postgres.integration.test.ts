@@ -7,6 +7,105 @@ import { BackgroundTaskWorker } from './background-task-worker.js';
 // these tests rather than silently substituting mocks.
 const databaseUrl = process.env.DATABASE_URL;
 
+
+describe.skipIf(!databaseUrl || process.env.AICOMP_TEST_DB_ROLE_BOUNDARY !== 'true')(
+  'BackgroundTaskWorker least-privilege PostgreSQL role',
+  () => {
+    const db = new PrismaClient();
+    const creatorIds: string[] = [];
+
+    afterEach(async () => {
+      for (const creatorId of creatorIds.splice(0)) {
+        await db.securityAuditLog.deleteMany({ where: { creatorId } });
+        await db.creator.delete({ where: { id: creatorId } });
+      }
+    });
+
+    afterAll(async () => {
+      await db.$disconnect();
+    });
+
+    it('executes an allowlisted task with only the documented worker table grants', async () => {
+      const creator = await db.creator.create({
+        data: {
+          email: `phase11-role-${randomUUID()}@integration.invalid`,
+          displayName: 'Phase 11 least-privilege integration',
+          passwordHash: 'integration-only-not-a-real-password',
+          permissions: {
+            create: { resource: 'background_task', action: 'manage', granted: true },
+          },
+        },
+      });
+      creatorIds.push(creator.id);
+      const task = await db.backgroundTask.create({
+        data: {
+          creatorId: creator.id,
+          type: 'SYSTEM_HEALTH_CHECK',
+          title: 'Least-privilege worker integration',
+          payload: {},
+          idempotencyKey: randomUUID(),
+        },
+      });
+
+      const roleName = `aicomp_worker_${randomUUID().replaceAll('-', '')}`;
+      const password = randomUUID().replaceAll('-', '');
+      let roleCreated = false;
+      let workerDb: PrismaClient | undefined;
+      try {
+        // Identifiers and password contain only generated alphanumeric characters.
+        await db.$executeRawUnsafe(`CREATE ROLE "${roleName}" LOGIN PASSWORD '${password}'`);
+        roleCreated = true;
+        const databaseName = decodeURIComponent(new URL(databaseUrl!).pathname.slice(1));
+        if (!/^[a-zA-Z0-9_]+$/.test(databaseName)) {
+          throw new Error('Integration database name contains unsupported characters');
+        }
+        await db.$executeRawUnsafe(`GRANT CONNECT ON DATABASE "${databaseName}" TO "${roleName}"`);
+        await db.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO "${roleName}"`);
+        await db.$executeRawUnsafe(`GRANT SELECT ON TABLE "BackgroundTask", "Creator", "CreatorPermission", "CreatorSafetyState", "SecurityAuditLog" TO "${roleName}"`);
+        await db.$executeRawUnsafe(`GRANT UPDATE ON TABLE "BackgroundTask" TO "${roleName}"`);
+        await db.$executeRawUnsafe(`GRANT INSERT ON TABLE "SecurityAuditLog" TO "${roleName}"`);
+
+        const workerUrl = new URL(databaseUrl!);
+        workerUrl.username = roleName;
+        workerUrl.password = password;
+        workerDb = new PrismaClient({ datasourceUrl: workerUrl.toString() });
+        await workerDb.$connect();
+
+        const worker = new BackgroundTaskWorker(workerDb, 'least-privilege-worker');
+        await expect(worker.runOnce()).resolves.toBe(true);
+
+        const persisted = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
+        expect(persisted.status).toBe('SUCCEEDED');
+        expect(persisted.attempts).toBe(1);
+        expect(persisted.leaseOwner).toBeNull();
+
+        const audit = await db.securityAuditLog.findMany({
+          where: { creatorId: creator.id, action: { in: ['background_task.claimed', 'background_task.succeeded'] } },
+        });
+        expect(audit).toHaveLength(2);
+
+        const privileges = await db.$queryRaw<Array<{ canUpdateCreator: boolean; canDeleteTask: boolean; canCreateSchema: boolean }>>`
+          SELECT
+            has_table_privilege(${roleName}, '"Creator"', 'UPDATE') AS "canUpdateCreator",
+            has_table_privilege(${roleName}, '"BackgroundTask"', 'DELETE') AS "canDeleteTask",
+            has_schema_privilege(${roleName}, 'public', 'CREATE') AS "canCreateSchema"
+        `;
+        expect(privileges[0]).toEqual({
+          canUpdateCreator: false,
+          canDeleteTask: false,
+          canCreateSchema: false,
+        });
+      } finally {
+        await workerDb?.$disconnect();
+        if (roleCreated) {
+          await db.$executeRawUnsafe(`DROP OWNED BY "${roleName}"`);
+          await db.$executeRawUnsafe(`DROP ROLE "${roleName}"`);
+        }
+      }
+    });
+  },
+);
+
 describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () => {
   const db = new PrismaClient();
   const creatorIds: string[] = [];
