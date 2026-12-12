@@ -34,6 +34,18 @@ describe('BackgroundTaskService', () => {
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 
+  it('replays a concurrent create after the unique idempotency constraint wins', async () => {
+    const committed = { id: 'task-race', creatorId: 'creator-a' };
+    const db = {
+      backgroundTask: { findFirst: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(committed) },
+      $transaction: vi.fn().mockRejectedValue(Object.assign(new Error('Unique constraint'), { code: 'P2002' })),
+    };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', { type: 'SYSTEM_HEALTH_CHECK', title: 'Check' }, 'health-check-race'))
+      .resolves.toEqual({ task: committed, replayed: true });
+    expect(db.backgroundTask.findFirst).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects arbitrary task types and unknown fields', async () => {
     const service = new BackgroundTaskService({ backgroundTask: { findFirst: vi.fn() } } as unknown as PrismaClient);
     await expect(service.create('creator-a', { type: 'RUN_SHELL', title: 'No' }, 'health-check-001'))
