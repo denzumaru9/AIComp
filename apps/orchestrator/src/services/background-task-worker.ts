@@ -3,6 +3,15 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 const LEASE_MS = 30_000;
 const POLL_MS = 2_000;
 
+type LeasedTask = {
+  id: string;
+  creatorId: string;
+  leaseOwner: string | null;
+  leaseVersion: number;
+  attempts: number;
+  maxAttempts: number;
+};
+
 export class BackgroundTaskWorker {
   private running = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -38,30 +47,106 @@ export class BackgroundTaskWorker {
     }
   }
 
+  private async auditedTransition(
+    task: LeasedTask,
+    data: Prisma.BackgroundTaskUpdateManyMutationInput,
+    action: string,
+    outcome: string,
+    metadata: Record<string, unknown>,
+    recheckCreatorState = false,
+  ): Promise<boolean> {
+    return this.db.$transaction(async (tx) => {
+      let nextData = data;
+      let nextAction = action;
+      let nextOutcome = outcome;
+      let nextMetadata = metadata;
+
+      // Recheck the safety gate in the same serializable transaction as completion.
+      // This prevents a stale pre-execution permission check from overriding a newer stop.
+      if (recheckCreatorState) {
+        const [permission, safety, creator] = await Promise.all([
+          tx.creatorPermission.findUnique({ where: { creatorId_resource_action: {
+            creatorId: task.creatorId, resource: 'background_task', action: 'manage' } }, select: { granted: true } }),
+          tx.creatorSafetyState.findUnique({ where: { creatorId: task.creatorId }, select: { emergencyStopped: true } }),
+          tx.creator.findUnique({ where: { id: task.creatorId }, select: { disabledAt: true } }),
+        ]);
+        const blocked = !permission?.granted || safety?.emergencyStopped || !creator || creator.disabledAt;
+        if (blocked) {
+          nextData = {
+            status: 'PAUSED',
+            leaseOwner: null,
+            leaseExpiresAt: null,
+            heartbeatAt: null,
+            errorCode: safety?.emergencyStopped ? 'CREATOR_EMERGENCY_STOP'
+              : !creator || creator.disabledAt ? 'CREATOR_DISABLED' : 'PERMISSION_REVOKED',
+          };
+          nextAction = 'background_task.execution_blocked';
+          nextOutcome = 'denied';
+          nextMetadata = { ...metadata, reason: nextData.errorCode };
+        }
+      }
+
+      const changed = await tx.backgroundTask.updateMany({
+        where: { id: task.id, creatorId: task.creatorId, status: 'RUNNING',
+          leaseOwner: task.leaseOwner, leaseVersion: task.leaseVersion },
+        data: nextData,
+      });
+      if (changed.count !== 1) return false;
+
+      await tx.securityAuditLog.create({
+        data: { creatorId: task.creatorId, action: nextAction, outcome: nextOutcome,
+          metadata: { taskId: task.id, leaseVersion: task.leaseVersion, ...nextMetadata } },
+      });
+      return true;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  private async recoverExpiredLeases(now: Date) {
+    const expired = await this.db.backgroundTask.findMany({
+      where: { status: 'RUNNING', leaseExpiresAt: { lte: now } },
+      select: { id: true, creatorId: true, leaseOwner: true, leaseVersion: true, attempts: true, maxAttempts: true },
+    });
+
+    for (const task of expired) {
+      const retry = task.attempts < task.maxAttempts;
+      const delayMs = Math.min(60_000, 2 ** task.attempts * 1_000);
+      await this.auditedTransition(task, {
+        status: retry ? 'RETRY_WAIT' : 'FAILED',
+        nextRunAt: new Date(now.getTime() + delayMs),
+        completedAt: retry ? null : now,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        heartbeatAt: null,
+        errorCode: retry ? 'WORKER_LEASE_EXPIRED' : 'WORKER_LEASE_EXPIRED_MAX_ATTEMPTS',
+      }, 'background_task.lease_expired', retry ? 'retry_scheduled' : 'failed',
+      { attempt: task.attempts, maxAttempts: task.maxAttempts });
+    }
+  }
+
   async runOnce(now = new Date()): Promise<boolean> {
-    // Recover expired leases. The version counter fences off workers that wake up late.
-    await this.db.backgroundTask.updateMany({
-      where: { status: 'RUNNING', leaseExpiresAt: { lte: now }, attempts: { gte: 3 } },
-      data: { status: 'FAILED', completedAt: now, leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
-        errorCode: 'WORKER_LEASE_EXPIRED_MAX_ATTEMPTS' },
-    });
-    await this.db.backgroundTask.updateMany({
-      where: { status: 'RUNNING', leaseExpiresAt: { lte: now }, attempts: { lt: 3 } },
-      data: { status: 'RETRY_WAIT', nextRunAt: now, leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
-        errorCode: 'WORKER_LEASE_EXPIRED' },
-    });
+    await this.recoverExpiredLeases(now);
+
     const candidate = await this.db.backgroundTask.findFirst({
       where: { status: { in: ['QUEUED', 'RETRY_WAIT'] }, nextRunAt: { lte: now } },
       orderBy: [{ nextRunAt: 'asc' }, { createdAt: 'asc' }],
     });
     if (!candidate) return false;
-    const claimed = await this.db.backgroundTask.updateMany({
-      where: { id: candidate.id, status: candidate.status, nextRunAt: { lte: now } },
-      data: { status: 'RUNNING', attempts: { increment: 1 }, leaseVersion: { increment: 1 },
-        leaseOwner: this.workerId, leaseExpiresAt: new Date(now.getTime() + LEASE_MS), heartbeatAt: now,
-        startedAt: candidate.startedAt ?? now },
-    });
-    if (claimed.count !== 1) return false;
+
+    const claim = await this.db.$transaction(async (tx) => {
+      const changed = await tx.backgroundTask.updateMany({
+        where: { id: candidate.id, status: candidate.status, nextRunAt: { lte: now } },
+        data: { status: 'RUNNING', attempts: { increment: 1 }, leaseVersion: { increment: 1 },
+          leaseOwner: this.workerId, leaseExpiresAt: new Date(now.getTime() + LEASE_MS), heartbeatAt: now,
+          startedAt: candidate.startedAt ?? now },
+      });
+      if (changed.count !== 1) return false;
+      await tx.securityAuditLog.create({ data: { creatorId: candidate.creatorId,
+        action: 'background_task.claimed', outcome: 'success',
+        metadata: { taskId: candidate.id, workerId: this.workerId } } });
+      return true;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (!claim) return false;
+
     const task = await this.db.backgroundTask.findFirst({ where: { id: candidate.id, leaseOwner: this.workerId } });
     if (!task) return false;
 
@@ -72,13 +157,11 @@ export class BackgroundTaskWorker {
       this.db.creator.findUnique({ where: { id: task.creatorId }, select: { disabledAt: true } }),
     ]);
     if (!permission?.granted || safety?.emergencyStopped || !creator || creator.disabledAt) {
-      await this.db.backgroundTask.updateMany({
-        where: { id: task.id, status: 'RUNNING', leaseOwner: this.workerId, leaseVersion: task.leaseVersion },
-        data: { status: 'PAUSED', leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
-          errorCode: safety?.emergencyStopped ? 'CREATOR_EMERGENCY_STOP' : !creator || creator.disabledAt ? 'CREATOR_DISABLED' : 'PERMISSION_REVOKED' },
-      });
-      await this.db.securityAuditLog.create({ data: { creatorId: task.creatorId, action: 'background_task.execution_blocked',
-        outcome: 'denied', metadata: { taskId: task.id } } });
+      await this.auditedTransition(task, {
+        status: 'PAUSED', leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
+        errorCode: safety?.emergencyStopped ? 'CREATOR_EMERGENCY_STOP'
+          : !creator || creator.disabledAt ? 'CREATOR_DISABLED' : 'PERMISSION_REVOKED',
+      }, 'background_task.execution_blocked', 'denied', {}, true);
       return true;
     }
 
@@ -87,26 +170,21 @@ export class BackgroundTaskWorker {
       if (task.type !== 'SYSTEM_HEALTH_CHECK') throw new Error('UNSUPPORTED_TASK_TYPE');
       await this.db.$queryRaw`SELECT 1`;
       const result = { status: 'ok', database: 'connected', checkedAt: now.toISOString(), workerId: this.workerId };
-      const completed = await this.db.backgroundTask.updateMany({
-        where: { id: task.id, status: 'RUNNING', leaseOwner: this.workerId, leaseVersion: task.leaseVersion },
-        data: { status: 'SUCCEEDED', result: result as unknown as Prisma.InputJsonValue,
-          completedAt: new Date(), leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null, errorCode: null },
-      });
-      if (completed.count === 1) {
-        await this.db.securityAuditLog.create({ data: { creatorId: task.creatorId, action: 'background_task.succeeded',
-          outcome: 'success', metadata: { taskId: task.id, leaseVersion: task.leaseVersion } } });
-      }
+      await this.auditedTransition(task, {
+        status: 'SUCCEEDED', result: result as unknown as Prisma.InputJsonValue,
+        completedAt: new Date(), leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null, errorCode: null,
+      }, 'background_task.succeeded', 'success', {}, true);
     } catch {
       const retry = task.attempts < task.maxAttempts;
       const delayMs = Math.min(60_000, 2 ** task.attempts * 1_000);
-      await this.db.backgroundTask.updateMany({
-        where: { id: task.id, status: 'RUNNING', leaseOwner: this.workerId, leaseVersion: task.leaseVersion },
-        data: { status: retry ? 'RETRY_WAIT' : 'FAILED', nextRunAt: new Date(now.getTime() + delayMs),
-          completedAt: retry ? null : new Date(), errorCode: 'TASK_EXECUTION_FAILED',
-          leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null },
-      });
-      await this.db.securityAuditLog.create({ data: { creatorId: task.creatorId, action: 'background_task.failed',
-        outcome: retry ? 'retry_scheduled' : 'failed', metadata: { taskId: task.id, attempt: task.attempts } } });
+      await this.auditedTransition(task, {
+        status: retry ? 'RETRY_WAIT' : 'FAILED',
+        nextRunAt: new Date(now.getTime() + delayMs),
+        completedAt: retry ? null : new Date(),
+        errorCode: 'TASK_EXECUTION_FAILED',
+        leaseOwner: null, leaseExpiresAt: null, heartbeatAt: null,
+      }, 'background_task.failed', retry ? 'retry_scheduled' : 'failed',
+      { attempt: task.attempts }, true);
     }
     return true;
   }
