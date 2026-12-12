@@ -482,7 +482,7 @@ describe('background task lifecycle summary HTTP boundary', () => {
     const backgroundTasks = { summary: vi.fn().mockResolvedValue(summary) };
     const handler = createCreatorIntelligenceHandler(
       {} as PrismaClient, auth, {} as CreatorIntelligenceService,
-      undefined, undefined, undefined, undefined, undefined, backgroundTasks,
+      undefined, undefined, undefined, undefined, undefined, backgroundTasks as unknown as import('./background-task-service.js').BackgroundTaskService,
     );
     server = createServer((req, res) => {
       void handler(req, res).then((handled) => {
