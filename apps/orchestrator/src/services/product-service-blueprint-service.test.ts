@@ -8,7 +8,7 @@ function database() {
     productServiceBlueprint: {
       create: vi.fn().mockResolvedValue({ id: 'blueprint-1', status: 'NEEDS_REVIEW' }),
       findFirst: vi.fn().mockResolvedValue({ id: 'blueprint-1', status: 'NEEDS_REVIEW' }),
-      update: vi.fn().mockResolvedValue({ id: 'blueprint-1', status: 'APPROVED_FOR_PLANNING' }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findMany: vi.fn().mockResolvedValue([]),
     },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
@@ -76,7 +76,20 @@ describe('ProductServiceBlueprintService', () => {
     const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
     await expect(service.review('creator-a', 'blueprint-1', { status: 'APPROVED_FOR_PLANNING' }))
       .rejects.toMatchObject({ statusCode: 409 });
-    expect(tx.productServiceBlueprint.update).not.toHaveBeenCalled();
+    expect(tx.productServiceBlueprint.updateMany).not.toHaveBeenCalled();
+  });
+
+
+  it('uses a conditional state transition so a concurrent archive cannot be approved', async () => {
+    const { db, tx } = database();
+    tx.productServiceBlueprint.updateMany.mockResolvedValueOnce({ count: 0 });
+    const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
+    await expect(service.review('creator-a', 'blueprint-1', { status: 'APPROVED_FOR_PLANNING' }))
+      .rejects.toMatchObject({ statusCode: 409 });
+    expect(tx.productServiceBlueprint.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'blueprint-1', creatorId: 'creator-a', status: { notIn: ['INCOMPLETE', 'ARCHIVED'] } },
+    }));
+    expect(tx.securityAuditLog.create).not.toHaveBeenCalled();
   });
 
   it('rejects unknown fields and invalid review states', async () => {
