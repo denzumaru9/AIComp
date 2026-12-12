@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
         heading.setTypeface(null, Typeface.BOLD);
         summaryCopy.addView(heading);
         summaryCopy.addView(text(
-                AgentDirectory.all().size() + " spesialis siap membantu", 12, MUTED));
+                AgentDirectory.all().size() + " spesialis AIComp", 12, MUTED));
         summary.addView(summaryCopy);
         screen.addView(summary, spacedParams(-1, -2, 0, 0, 8));
 
@@ -137,7 +137,8 @@ public class MainActivity extends Activity {
         messageList.setOrientation(LinearLayout.VERTICAL);
         messageList.setPadding(dp(2), dp(8), dp(2), dp(8));
         TextView welcome = text(
-                "Mulai percakapan dengan CEA atau pilih spesialis di atas.", 14, MUTED);
+                "Percakapan akan tampil di sini setelah integrasi server online diaktifkan.",
+                14, MUTED);
         welcome.setGravity(Gravity.CENTER);
         welcome.setPadding(dp(18), dp(24), dp(18), dp(24));
         messageList.addView(welcome);
@@ -203,223 +204,6 @@ public class MainActivity extends Activity {
         agentsTab.setTextColor(showChat ? MUTED : Color.WHITE);
     }
 
-    private void createOrchestratorClient() {
-        orchestratorClient = new OrchestratorClient(new OrchestratorClient.Listener() {
-            @Override
-            public void onConnected() {
-                updateConnection(true, "●  Terhubung");
-            }
-
-            @Override
-            public void onDisconnected() {
-                updateConnection(false, "●  Terputus");
-            }
-
-            @Override
-            public void onConnectionError() {
-                updateConnection(false, "●  Gagal terhubung");
-            }
-
-            @Override
-            public void onChatError(String message) {
-                addMessage("system", "Sistem", message);
-            }
-
-            @Override
-            public void onUserMessage(String content) {
-                addMessage("user", "Anda", content);
-            }
-
-            @Override
-            public void onAgentMessage(String name, String content) {
-                addMessage("agent", name, content);
-            }
-
-            @Override
-            public void onAgentEvent(JSONObject event) {
-                runOnUiThread(() -> processAgentEvent(event));
-            }
-
-            @Override
-            public void onEventHistory(JSONArray history) {
-                runOnUiThread(() -> {
-                    for (int i = 0; i < history.length(); i++) {
-                        JSONObject event = history.optJSONObject(i);
-                        if (event != null) {
-                            processAgentEvent(event);
-                        }
-                    }
-                });
-            }
-
-            @Override
-            public void onAgentStatuses(JSONArray snapshot) {
-                runOnUiThread(() -> processAgentStatuses(snapshot));
-            }
-
-            @Override
-            public void onSessionList(JSONArray sessionList) {
-                runOnUiThread(() -> processSessionList(sessionList));
-            }
-
-            @Override
-            public void onSessionCreated(String sessionId) {
-                runOnUiThread(() -> activeSessionId = sessionId);
-            }
-        });
-    }
-
-    private void sendMessage() {
-        String content = messageInput.getText().toString().trim();
-        if (content.isEmpty()) {
-            return;
-        }
-        if (orchestratorClient == null || !orchestratorClient.isConnected()) {
-            addMessage("system", "Sistem",
-                    "Tidak terhubung ke orchestrator. Periksa alamat server dan koneksi.");
-            return;
-        }
-
-        int selected = agentSelector.getSelectedItemPosition();
-        String targetAgent = selected == 0 ? null : AgentDirectory.at(selected).id;
-        try {
-            orchestratorClient.sendMessage(content, targetAgent, activeSessionId);
-            messageInput.setText("");
-            ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE))
-                    .hideSoftInputFromWindow(messageInput.getWindowToken(), 0);
-        } catch (JSONException error) {
-            addMessage("system", "Sistem", "Pesan tidak dapat disiapkan.");
-        }
-    }
-
-    private void connectSocket() {
-        String serverUrl = ServerAddress.normalize(
-                preferences.getString(SERVER_URL, ""));
-        if (serverUrl == null) {
-            updateConnection(false, "●  URL server tidak valid");
-            addMessage("system", "Sistem", "Masukkan alamat server yang valid.");
-            return;
-        }
-        try {
-            orchestratorClient.connect(
-                    serverUrl, preferences.getString(ACCESS_TOKEN, ""));
-        } catch (URISyntaxException error) {
-            updateConnection(false, "●  URL server tidak valid");
-            addMessage("system", "Sistem", "Alamat server tidak valid.");
-        }
-    }
-
-    private void processAgentEvent(JSONObject event) {
-        String eventId = event.optString("id", "");
-        if (!eventId.isEmpty() && !seenEvents.add(eventId)) {
-            return;
-        }
-        String agentId = event.optString("agentId", "");
-        String stream = event.optString("stream", "");
-        JSONObject data = event.optJSONObject("data");
-        if (data == null) {
-            data = new JSONObject();
-        }
-
-        String phase = data.optString("phase", "");
-        String status = null;
-        if ("lifecycle".equals(stream)) {
-            if ("start".equals(phase) || "thinking".equals(phase)) {
-                status = "THINKING";
-            } else if ("end".equals(phase)) {
-                status = "IDLE";
-            }
-        } else if ("tool".equals(stream)) {
-            status = "start".equals(phase) ? "TOOL_CALLING" : "THINKING";
-        } else if ("assistant".equals(stream)) {
-            status = "SPEAKING";
-        } else if ("error".equals(stream)) {
-            status = "ERROR";
-        }
-        if (status != null && !agentId.isEmpty()) {
-            agentStatuses.put(agentId, status);
-            renderAgents();
-        }
-
-        if ("assistant".equals(stream)) {
-            String content = data.optString("text", "");
-            if (!content.isEmpty()) {
-                addMessage("agent", agentName(agentId), content);
-            }
-        } else if ("error".equals(stream)) {
-            addMessage("system", agentName(agentId),
-                    data.optString("error", "Agent mengalami kesalahan."));
-        }
-    }
-
-    private void processAgentStatuses(JSONArray agents) {
-        for (int i = 0; i < agents.length(); i++) {
-            JSONObject agent = agents.optJSONObject(i);
-            if (agent != null) {
-                agentStatuses.put(agent.optString("configId", ""),
-                        agent.optString("status", "OFFLINE"));
-            }
-        }
-        renderAgents();
-    }
-
-    private void processSessionList(JSONArray sessions) {
-        if (activeSessionId != null || sessions.length() == 0) {
-            return;
-        }
-        JSONObject session = sessions.optJSONObject(0);
-        if (session != null) {
-            activeSessionId = session.optString("sessionId", null);
-        }
-    }
-
-    private void updateConnection(boolean isConnected, String label) {
-        runOnUiThread(() -> {
-            if (connectionLabel != null) {
-                connectionLabel.setText(label);
-                connectionLabel.setTextColor(isConnected ? GREEN : MUTED);
-            }
-        });
-    }
-
-    private void addMessage(String sender, String name, String content) {
-        if (content == null || content.trim().isEmpty()) {
-            return;
-        }
-        runOnUiThread(() -> {
-            if (messageList == null) {
-                return;
-            }
-            if (messageList.getChildCount() == 1
-                    && messageList.getChildAt(0) instanceof TextView
-                    && ((TextView) messageList.getChildAt(0)).getText().toString()
-                    .startsWith("Mulai percakapan")) {
-                messageList.removeAllViews();
-            }
-
-            boolean user = "user".equals(sender);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setGravity(user ? Gravity.END : Gravity.START);
-            row.setPadding(0, dp(4), 0, dp(4));
-
-            row.addView(text(name, 11, user ? ACCENT : MUTED));
-            TextView body = text(content, 14, TEXT);
-            body.setMaxWidth(dp(310));
-            body.setPadding(dp(12), dp(9), dp(12), dp(9));
-            int bubbleColor = user ? Color.rgb(31, 74, 145)
-                    : ("system".equals(sender) ? Color.rgb(47, 51, 65) : SURFACE);
-            body.setBackground(background(bubbleColor, 14, user ? bubbleColor : BORDER));
-            row.addView(body);
-            messageList.addView(row);
-            messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
-
-            while (messageList.getChildCount() > 100) {
-                messageList.removeViewAt(0);
-            }
-        });
-    }
-
     private void renderAgents() {
         if (agentList == null) {
             return;
@@ -448,62 +232,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showSettingsDialog() {
-        LinearLayout fields = new LinearLayout(this);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(22), dp(8), dp(22), 0);
-
-        EditText urlInput = new EditText(this);
-        urlInput.setSingleLine(true);
-        urlInput.setHint("https://server-ai-comp.example");
-        urlInput.setText(preferences.getString(SERVER_URL, ""));
-        urlInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        fields.addView(urlInput);
-
-        EditText tokenInput = new EditText(this);
-        tokenInput.setSingleLine(true);
-        tokenInput.setHint("Access token (opsional)");
-        tokenInput.setText(preferences.getString(ACCESS_TOKEN, ""));
-        tokenInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        fields.addView(tokenInput);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Koneksi orchestrator")
-                .setMessage("Masukkan alamat server orchestrator (contoh: http://192.168.1.10:4000).")
-                .setView(fields)
-                .setPositiveButton("Simpan & hubungkan", null)
-                .setNegativeButton("Batal", null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(view -> {
-                    String serverUrl = ServerAddress.normalize(urlInput.getText().toString());
-                    if (serverUrl == null) {
-                        urlInput.setError("Masukkan URL http:// atau https:// yang valid");
-                        return;
-                    }
-                    preferences.edit()
-                            .putString(SERVER_URL, serverUrl)
-                            .putString(ACCESS_TOKEN, tokenInput.getText().toString().trim())
-                            .apply();
-                    dialog.dismiss();
-                    connectSocket();
-                }));
-        dialog.show();
-    }
-
     private void showPreviewInfo() {
         new AlertDialog.Builder(this)
                 .setTitle("Preview antarmuka")
                 .setMessage("Ini hanya preview UI native. Chat dan status agen membutuhkan dashboard online serta orchestrator yang dapat dijangkau; integrasi server belum diaktifkan.")
                 .setPositiveButton("Mengerti", null)
                 .show();
-    }
-
-    private String agentName(String id) {
-        AgentDirectory.Agent agent = AgentDirectory.find(id);
-        return agent == null ? "AIComp" : agent.name;
     }
 
     private int statusColor(String status) {

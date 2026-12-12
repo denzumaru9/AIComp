@@ -9,7 +9,7 @@ AIComp is an AI Company Operating System and virtual office dashboard for coordi
 - Mock task lifecycle, collaboration, tool, and assistant events.
 - PostgreSQL session metadata and Redis event history/pub-sub.
 - Next.js dashboard with real-time Socket.IO updates.
-- Native Android client for orchestrator chat and agent status.
+- Native Android UI preview for chat and agent status.
 - Adapter boundary retained for a future Claude integration.
 
 ## Requirements
@@ -94,7 +94,7 @@ Replace the example `AICOMP_HOOK_SECRET` and `AICOMP_ACCESS_TOKEN` with unique r
 ```text
 apps/orchestrator/  Backend, adapters, Smart Mock Engine, Prisma
 apps/web/           Next.js dashboard and voice API routes
-apps/android/       Native Android client for the orchestrator
+apps/android/       Native Android interface preview
 packages/shared/    Shared agent roles, types, events, and utilities
 docs/               Product, architecture, and implementation notes
 ```

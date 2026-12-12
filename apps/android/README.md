@@ -21,6 +21,3 @@ The APK is written to
 `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions also builds this APK
 when Android files change or when the **Android APK** workflow is run manually;
 download it from the workflow run's artifacts.
-
-The app allows HTTP URLs for development and private-network servers. Prefer
-HTTPS for any server reachable outside a trusted local network.
