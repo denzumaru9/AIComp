@@ -122,7 +122,7 @@ describe('BackgroundTaskWorker', () => {
       securityAuditLog: { create: auditCreate },
     };
     const candidate = {
-      id: 'task-contended', creatorId: 'creator-a', status: 'QUEUED',
+      id: 'task-contended', creatorId: 'creator-a', status: 'QUEUED', leaseVersion: 0,
       type: 'SYSTEM_HEALTH_CHECK', startedAt: null, leaseVersion: 0,
     };
     const db = {
