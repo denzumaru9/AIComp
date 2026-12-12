@@ -392,7 +392,7 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ opportunity: { id: 'opp-a', reviewStatus: 'REVIEWED' } });
     expect(opportunities.review).toHaveBeenCalledWith('creator-authenticated', 'opp-a', { status: 'REVIEWED', note: 'Checked manually.' });
-    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'opportunity', 'manage');
   });
 
   it('exposes Creator-scoped read-only opportunity comparison', async () => {
@@ -410,11 +410,11 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ opportunities: [{ id: 'opp-a', score: 90 }, { id: 'opp-b', score: 70 }] });
     expect(opportunities.compare).toHaveBeenCalledWith('creator-authenticated', ['opp-a', 'opp-b']);
-    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'read');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'opportunity', 'read');
   });
 
 
-  it('requires both dedicated blueprint read and Creator-context read permissions before listing', async () => {
+  it('requires the dedicated blueprint read permission before listing', async () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
@@ -427,7 +427,6 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ blueprints: [{ id: 'blueprint-a' }] });
     expect(auth.requirePermission).toHaveBeenNthCalledWith(1, 'creator-a', 'product_service_blueprint', 'read');
-    expect(auth.requirePermission).toHaveBeenNthCalledWith(2, 'creator-a', 'creator_context', 'read');
     expect(productBlueprints.list).toHaveBeenCalledWith('creator-a', 20);
   });
 
