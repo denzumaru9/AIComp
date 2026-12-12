@@ -272,7 +272,10 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
     try {
       await expect(
         new BackgroundTaskWorker(unavailableDb, 'database-outage-worker').runOnce(),
-      ).rejects.toBeDefined();
+      ).rejects.toMatchObject({
+        name: 'PrismaClientInitializationError',
+        errorCode: 'P1001',
+      });
     } finally {
       await unavailableDb.$disconnect();
     }
