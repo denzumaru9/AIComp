@@ -113,4 +113,35 @@ describe('BackgroundTaskWorker', () => {
       data: expect.objectContaining({ action: 'background_task.lease_expired', outcome: 'failed' }),
     }));
   });
+
+  it('does not execute or audit a task when another worker wins the atomic claim', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+    const auditCreate = vi.fn().mockResolvedValue({});
+    const tx = {
+      backgroundTask: { updateMany },
+      securityAuditLog: { create: auditCreate },
+    };
+    const candidate = {
+      id: 'task-contended', creatorId: 'creator-a', status: 'QUEUED',
+      type: 'SYSTEM_HEALTH_CHECK', startedAt: null,
+    };
+    const db = {
+      backgroundTask: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(candidate),
+      },
+      securityAuditLog: { create: auditCreate },
+      $queryRaw: vi.fn(),
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-loser');
+
+    await expect(worker.runOnce(new Date('2026-12-12T00:00:00.000Z'))).resolves.toBe(false);
+
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(auditCreate).not.toHaveBeenCalled();
+    expect(db.backgroundTask.findFirst).toHaveBeenCalledTimes(1);
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+
 });
