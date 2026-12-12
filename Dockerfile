@@ -3,7 +3,6 @@
 FROM caddy:2.10.2-alpine AS caddy
 
 FROM node:22-bookworm-slim
-ENV NODE_ENV=production
 ENV PORT=10000
 WORKDIR /app
 
@@ -20,6 +19,8 @@ RUN corepack enable \
   && pnpm db:generate \
   && pnpm --filter @aicomp/orchestrator build \
   && pnpm --filter @aicomp/web build
+
+ENV NODE_ENV=production
 
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 RUN chmod +x /app/deploy/start.sh \
