@@ -52,12 +52,28 @@ The authenticated dashboard includes a collapsible background-task panel:
 - The panel supports the existing one-shot schedule contract and uses an idempotency key for every submission.
 - The panel does not expose arbitrary task payloads, recurring schedules, external writes, or financial actions.
 
-The dashboard surface is implemented in the Phase 11 runtime branch. Its final UI/API regression validation remains part of the deferred end-of-stage test pass.
-
+The dashboard surface is implemented in the Phase 11 runtime branch. Its final authenticated UI/API regression acceptance pass remains scheduled for the end of the implementation stage, as requested. Automated CI continues to run on every branch update and does not replace that final acceptance pass.
 
 ## Current CI evidence — 2026-12-12
-- Validated PR head: `74c19c3271c85ce16b17a51e00b89bb3c27d9c4d`.
+
+- Previously validated implementation head: `74c19c3271c85ce16b17a51e00b89bb3c27d9c4d`.
 - Push workflow run `48980530569`: **success**.
 - Pull-request workflow run `48980534657`: **success**.
-- Both runs completed the same required pipeline: dependency install, root script validation, Prisma client generation and schema validation, workspace typecheck, database migration, Phase 8 legacy-data fixture validation, orchestrator tests (including PostgreSQL task claim/concurrency/fencing/recovery, least-privilege role boundary, and same-client TCP outage recovery), workspace build, isolated worker image build, Compose validation, worker runtime smoke test, orchestrator health smoke test, and standalone worker startup/graceful-shutdown smoke test.
-- These results apply to the exact head above. They do not constitute independent security review, manual authenticated dashboard acceptance, production approval, or merge authorization.
+- Both runs completed the required pipeline, including PostgreSQL integration, least-privilege role boundary, same-client TCP outage recovery, workspace build, worker image/Compose checks, and worker runtime smoke tests.
+- These earlier results apply only to the exact head above.
+
+## Latest documentation-head CI evidence — 2026-12-12
+
+- Validated PR head: `1c4e62ebc733d3946d37a7ae9916ddc3d31458db`.
+- Push workflow run `48980887549`: **success**.
+- Pull-request workflow run `48980892276`: **success**.
+- Both runs completed all 19 primary steps, including dependency installation, root lifecycle script validation, Prisma generation/schema validation/migration, workspace typecheck, Phase 8 legacy-data validation, orchestrator tests, workspace build, isolated worker image build, Compose validation, worker-container runtime smoke test, orchestrator health smoke test, and standalone worker startup/graceful-shutdown smoke test.
+- The exact same head passed both push and pull-request workflows. This verifies the latest documentation update and tested code state represented by that commit.
+- CI success does not constitute independent security review, authenticated manual dashboard/API acceptance, production approval, or merge authorization.
+
+## Initial code-path review — 2026-12-12
+
+- The Creator API route checks both `background_task` and `creator_context` permissions; reads use the `read` action and mutations use `manage`.
+- The dashboard panel applies the corresponding combined permission gates before rendering task history or management controls.
+- The worker independently rechecks both management permissions, Creator disabled state, and Emergency Stop before execution and in the audited completion transaction.
+- This was a source-level consistency review, not an independent security audit or live authenticated UI/API acceptance test.
