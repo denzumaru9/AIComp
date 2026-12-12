@@ -273,8 +273,9 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
       await expect(
         new BackgroundTaskWorker(unavailableDb, 'database-outage-worker').runOnce(),
       ).rejects.toMatchObject({
+        // Prisma's initialization error code is not populated consistently
+        // across engine/runtime versions; the stable class name is the contract.
         name: 'PrismaClientInitializationError',
-        errorCode: 'P1001',
       });
     } finally {
       await unavailableDb.$disconnect();
