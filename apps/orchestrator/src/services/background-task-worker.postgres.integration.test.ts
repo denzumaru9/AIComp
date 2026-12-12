@@ -92,21 +92,33 @@ describe.skipIf(!databaseUrl || process.env.AICOMP_TEST_DB_ROLE_BOUNDARY !== 'tr
           canUpdateCreator: boolean;
           canUpdateTaskOwner: boolean;
           canUpdateTaskStatus: boolean;
+          canUpdateTaskPayload: boolean;
+          canInsertTask: boolean;
           canDeleteTask: boolean;
+          canUpdateAudit: boolean;
+          canInsertAudit: boolean;
           canCreateSchema: boolean;
         }>>`
           SELECT
             has_table_privilege(${roleName}, '"Creator"', 'UPDATE') AS "canUpdateCreator",
             has_column_privilege(${roleName}, '"BackgroundTask"', 'creatorId', 'UPDATE') AS "canUpdateTaskOwner",
             has_column_privilege(${roleName}, '"BackgroundTask"', 'status', 'UPDATE') AS "canUpdateTaskStatus",
+            has_column_privilege(${roleName}, '"BackgroundTask"', 'payload', 'UPDATE') AS "canUpdateTaskPayload",
+            has_table_privilege(${roleName}, '"BackgroundTask"', 'INSERT') AS "canInsertTask",
             has_table_privilege(${roleName}, '"BackgroundTask"', 'DELETE') AS "canDeleteTask",
+            has_table_privilege(${roleName}, '"SecurityAuditLog"', 'UPDATE') AS "canUpdateAudit",
+            has_table_privilege(${roleName}, '"SecurityAuditLog"', 'INSERT') AS "canInsertAudit",
             has_schema_privilege(${roleName}, 'public', 'CREATE') AS "canCreateSchema"
         `;
         expect(privileges[0]).toEqual({
           canUpdateCreator: false,
           canUpdateTaskOwner: false,
           canUpdateTaskStatus: true,
+          canUpdateTaskPayload: false,
+          canInsertTask: false,
           canDeleteTask: false,
+          canUpdateAudit: false,
+          canInsertAudit: true,
           canCreateSchema: false,
         });
       } finally {
