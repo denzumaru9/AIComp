@@ -22,14 +22,10 @@ import { WebSocketServer } from './services/websocket-server.js';
 import { createAdapter } from './adapters/index.js';
 import { AGENT_ROLES } from '@aicomp/shared';
 import type { PrismaClient } from '@prisma/client';
+import { installStartupSignalLatch } from './services/startup-signal-latch.js';
 
 async function main() {
-  // Latch termination signals during asynchronous startup so the OS does not
-  // terminate the process before the graceful shutdown routine is available.
-  let shutdownRequested = false;
-  const startupSignalHandler = () => { shutdownRequested = true; };
-  process.on('SIGTERM', startupSignalHandler);
-  process.on('SIGINT', startupSignalHandler);
+  const signalLatch = installStartupSignalLatch();
 
   const config = loadConfig();
   const db = getDb();
@@ -137,11 +133,8 @@ async function main() {
     }
   };
 
-  process.off('SIGTERM', startupSignalHandler);
-  process.off('SIGINT', startupSignalHandler);
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
-  if (shutdownRequested) void shutdown();
+  const startupSignal = signalLatch.activate(() => void shutdown());
+  if (startupSignal) void shutdown();
 }
 
 async function seedAgentMetadata(db: PrismaClient) {
