@@ -67,13 +67,15 @@ export class BackgroundTaskWorker {
         })
         .finally(() => { heartbeatInFlight = undefined; });
     }, LEASE_MS / 3);
+    let result!: T;
     try {
-      const result = await operation();
-      return { leaseValid: !leaseLost, result };
+      result = await operation();
     } finally {
       clearInterval(heartbeatTimer);
+      // Wait for an in-flight renewal before deciding whether the lease is still valid.
       if (heartbeatInFlight) await heartbeatInFlight;
     }
+    return { leaseValid: !leaseLost, result };
   }
 
   start() {
@@ -145,8 +147,12 @@ export class BackgroundTaskWorker {
       }
 
       const changed = await tx.backgroundTask.updateMany({
-        where: { id: task.id, creatorId: task.creatorId, status: 'RUNNING',
-          leaseOwner: task.leaseOwner, leaseVersion: task.leaseVersion },
+        where: {
+          id: task.id, creatorId: task.creatorId, status: 'RUNNING',
+          leaseOwner: task.leaseOwner, leaseVersion: task.leaseVersion,
+          // Expired-lease recovery is the one transition allowed to act on an expired lease.
+          ...(action === 'background_task.lease_expired' ? {} : { leaseExpiresAt: { gt: new Date() } }),
+        },
         data: nextData,
       });
       if (changed.count !== 1) return false;
