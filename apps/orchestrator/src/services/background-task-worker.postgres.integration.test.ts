@@ -34,7 +34,10 @@ describe.skipIf(!databaseUrl || process.env.AICOMP_TEST_DB_ROLE_BOUNDARY !== 'tr
           displayName: 'Phase 11 least-privilege integration',
           passwordHash: 'integration-only-not-a-real-password',
           permissions: {
-            create: { resource: 'background_task', action: 'manage', granted: true },
+            create: [
+              { resource: 'background_task', action: 'manage', granted: true },
+              { resource: 'creator_context', action: 'manage', granted: true },
+            ],
           },
         },
       });
@@ -146,7 +149,10 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
         displayName: 'Phase 11 PostgreSQL integration',
         passwordHash: 'integration-only-not-a-real-password',
         permissions: {
-          create: { resource: 'background_task', action: 'manage', granted: true },
+          create: [
+            { resource: 'background_task', action: 'manage', granted: true },
+            { resource: 'creator_context', action: 'manage', granted: true },
+          ],
         },
       },
     });
