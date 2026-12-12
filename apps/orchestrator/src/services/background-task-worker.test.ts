@@ -33,7 +33,15 @@ describe('BackgroundTaskWorker', () => {
       $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
       $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
     };
-    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-test');
+    const metrics = {
+      setWorkerUp: () => { throw new Error('metrics unavailable'); },
+      recordWorkerSuccess: () => { throw new Error('metrics unavailable'); },
+      recordClaim: () => { throw new Error('metrics unavailable'); },
+      recordAttempt: () => { throw new Error('metrics unavailable'); },
+      recordExecutionDuration: () => { throw new Error('metrics unavailable'); },
+      recordLeaseExpiration: () => { throw new Error('metrics unavailable'); },
+    };
+    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-test', metrics);
     await expect(worker.runOnce(new Date('2026-12-12T00:00:00.000Z'))).resolves.toBe(true);
     expect(updateMany).toHaveBeenCalledTimes(2);
     expect(updateMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
