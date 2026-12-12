@@ -374,7 +374,7 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ opportunity: { id: 'opp-a', reviewStatus: 'REVIEWED' } });
     expect(opportunities.review).toHaveBeenCalledWith('creator-authenticated', 'opp-a', { status: 'REVIEWED', note: 'Checked manually.' });
-    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'manage');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'opportunity', 'manage');
   });
 
   it('exposes Creator-scoped read-only opportunity comparison', async () => {
