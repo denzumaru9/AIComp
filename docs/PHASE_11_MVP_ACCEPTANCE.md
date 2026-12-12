@@ -42,3 +42,14 @@ For each CI failure:
 ## Completion rule
 
 The MVP is complete when every required item above is implemented, reviewed, and passes the required CI checks on the same PR head. Deferred items remain backlog. Passing CI is necessary but does not replace independent security review or production deployment approval. Keep this PR Draft and do not merge or deploy without the required dependency/review approvals.
+
+## Creator dashboard surface
+
+The authenticated dashboard includes a collapsible background-task panel:
+- Read permission controls visibility and access to the Creator-scoped summary/history.
+- Manage permission enables creation, pause, resume, and cancellation controls.
+- The only create action is the allowlisted, read-only `SYSTEM_HEALTH_CHECK`; the Creator's explicit button submission is the consent event for that task.
+- The panel supports the existing one-shot schedule contract and uses an idempotency key for every submission.
+- The panel does not expose arbitrary task payloads, recurring schedules, external writes, or financial actions.
+
+The dashboard surface is implemented in the Phase 11 runtime branch. Its final UI/API regression validation remains part of the deferred end-of-stage test pass.
