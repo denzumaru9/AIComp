@@ -61,8 +61,165 @@ if [[ ! -f apps/web/.env.local ]]; then
   log "Membuat apps/web/.env.local. Atur NEXT_PUBLIC_ORCHESTRATOR_URL ke URL port 4000 Codespaces jika diperlukan."
 fi
 
-if ! grep -Eq '^AICOMP_AUTH_SECRET=[^[:space:]]{32,}$' .env; then
-  fail "AICOMP_AUTH_SECRET belum diisi dengan secret acak minimal 32 karakter di .env. Jangan gunakan nilai contoh."
+ROOT_AUTH_SECRET="$(sed -n 's/^AICOMP_AUTH_SECRET=//p' .env | head -n 1)"
+ORCHESTRATOR_AUTH_SECRET="$(sed -n 's/^AICOMP_AUTH_SECRET=//p' apps/orchestrator/.env | head -n 1)"
+[[ "$ROOT_AUTH_SECRET" == "$ORCHESTRATOR_AUTH_SECRET" ]] || fail "AICOMP_AUTH_SECRET di .env dan apps/orchestrator/.env berbeda. Samakan keduanya agar autentikasi memakai secret yang sama."
+if ! grep -Eq '^AICOMP_AUTH_SECRET=[^[:space:]]{32,}
+
+log "Menyalakan PostgreSQL dan Redis"
+docker compose up -d postgres redis
+
+log "Menunggu PostgreSQL dan Redis siap"
+ready=0
+for attempt in $(seq 1 40); do
+  if docker compose exec -T postgres pg_isready -U rigelhq >/dev/null 2>&1 \
+    && docker compose exec -T redis redis-cli ping 2>/dev/null | grep -q PONG; then
+    ready=1
+    break
+  fi
+  sleep 2
+done
+(( ready == 1 )) || fail "PostgreSQL/Redis belum siap. Periksa dengan: docker compose ps"
+
+if [[ ! -d node_modules/.pnpm ]]; then
+  log "Menginstal dependensi workspace"
+  pnpm install --frozen-lockfile
+fi
+
+log "Memvalidasi konfigurasi dan menyiapkan Prisma"
+pnpm --filter @aicomp/orchestrator exec prisma validate
+pnpm db:generate
+pnpm db:migrate
+
+log "Menjalankan layanan AIComp"
+log "Dashboard: http://localhost:3000 | Orchestrator: http://localhost:4000"
+
+DEV_PID=""
+WORKER_PID=""
+
+terminate_tree() {
+  local parent="$1"
+  local child
+  if command -v pgrep >/dev/null 2>&1; then
+    while IFS= read -r child; do
+      [[ -n "$child" ]] && terminate_tree "$child"
+    done < <(pgrep -P "$parent" 2>/dev/null || true)
+  fi
+  kill -TERM "$parent" 2>/dev/null || true
+}
+
+cleanup() {
+  log "Menghentikan proses development..."
+  if [[ -n "$DEV_PID" ]]; then
+    terminate_tree "$DEV_PID"
+    wait "$DEV_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$WORKER_PID" ]]; then
+    terminate_tree "$WORKER_PID"
+    wait "$WORKER_PID" 2>/dev/null || true
+  fi
+  rm -f .aicomp-dev.pid .aicomp-worker.pid
+}
+trap cleanup EXIT INT TERM
+
+if grep -Eq '^AICOMP_BACKGROUND_WORKER_ENABLED=false
+  log "Embedded worker dinonaktifkan; menjalankan worker terpisah"
+  pnpm --filter @aicomp/orchestrator dev:worker &
+  WORKER_PID=$!
+  printf '%s\n' "$WORKER_PID" > .aicomp-worker.pid
+fi
+
+pnpm dev &
+DEV_PID=$!
+printf '%s\n' "$DEV_PID" > .aicomp-dev.pid
+log "PID proses dicatat; gunakan bash stop.sh untuk menghentikan semua layanan."
+wait "$DEV_PID"
+ apps/orchestrator/.env; then
+  fail "AICOMP_AUTH_SECRET belum diisi dengan secret acak minimal 32 karakter di apps/orchestrator/.env. Jangan gunakan nilai contoh."
+fi
+
+log "Menyalakan PostgreSQL dan Redis"
+docker compose up -d postgres redis
+
+log "Menunggu PostgreSQL dan Redis siap"
+ready=0
+for attempt in $(seq 1 40); do
+  if docker compose exec -T postgres pg_isready -U rigelhq >/dev/null 2>&1 \
+    && docker compose exec -T redis redis-cli ping 2>/dev/null | grep -q PONG; then
+    ready=1
+    break
+  fi
+  sleep 2
+done
+(( ready == 1 )) || fail "PostgreSQL/Redis belum siap. Periksa dengan: docker compose ps"
+
+if [[ ! -d node_modules/.pnpm ]]; then
+  log "Menginstal dependensi workspace"
+  pnpm install --frozen-lockfile
+fi
+
+log "Memvalidasi konfigurasi dan menyiapkan Prisma"
+pnpm --filter @aicomp/orchestrator exec prisma validate
+pnpm db:generate
+pnpm db:migrate
+
+log "Menjalankan layanan AIComp"
+log "Dashboard: http://localhost:3000 | Orchestrator: http://localhost:4000"
+
+DEV_PID=""
+WORKER_PID=""
+
+terminate_tree() {
+  local parent="$1"
+  local child
+  if command -v pgrep >/dev/null 2>&1; then
+    while IFS= read -r child; do
+      [[ -n "$child" ]] && terminate_tree "$child"
+    done < <(pgrep -P "$parent" 2>/dev/null || true)
+  fi
+  kill -TERM "$parent" 2>/dev/null || true
+}
+
+cleanup() {
+  log "Menghentikan proses development..."
+  if [[ -n "$DEV_PID" ]]; then
+    terminate_tree "$DEV_PID"
+    wait "$DEV_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$WORKER_PID" ]]; then
+    terminate_tree "$WORKER_PID"
+    wait "$WORKER_PID" 2>/dev/null || true
+  fi
+  rm -f .aicomp-dev.pid .aicomp-worker.pid
+}
+trap cleanup EXIT INT TERM
+
+if grep -Eq '^AICOMP_BACKGROUND_WORKER_ENABLED=false$' .env; then
+  log "Embedded worker dinonaktifkan; menjalankan worker terpisah"
+  pnpm --filter @aicomp/orchestrator dev:worker &
+  WORKER_PID=$!
+  printf '%s\n' "$WORKER_PID" > .aicomp-worker.pid
+fi
+
+pnpm dev &
+DEV_PID=$!
+printf '%s\n' "$DEV_PID" > .aicomp-dev.pid
+log "PID proses dicatat; gunakan bash stop.sh untuk menghentikan semua layanan."
+wait "$DEV_PID"
+ apps/orchestrator/.env; then
+  log "Embedded worker dinonaktifkan; menjalankan worker terpisah"
+  pnpm --filter @aicomp/orchestrator dev:worker &
+  WORKER_PID=$!
+  printf '%s\n' "$WORKER_PID" > .aicomp-worker.pid
+fi
+
+pnpm dev &
+DEV_PID=$!
+printf '%s\n' "$DEV_PID" > .aicomp-dev.pid
+log "PID proses dicatat; gunakan bash stop.sh untuk menghentikan semua layanan."
+wait "$DEV_PID"
+ apps/orchestrator/.env; then
+  fail "AICOMP_AUTH_SECRET belum diisi dengan secret acak minimal 32 karakter di apps/orchestrator/.env. Jangan gunakan nilai contoh."
 fi
 
 log "Menyalakan PostgreSQL dan Redis"
