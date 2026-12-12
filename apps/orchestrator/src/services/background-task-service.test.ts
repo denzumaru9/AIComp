@@ -110,6 +110,27 @@ describe('BackgroundTaskService', () => {
     }));
   });
 
+  it.each(['Z', '+00:00'])('accepts a valid ISO date-time with timezone %s', async (timezone) => {
+    const runAt = new Date(Date.now() + 60 * 60 * 1000).toISOString().replace('Z', timezone);
+    const created = { id: 'task-valid-date', creatorId: 'creator-a', status: 'QUEUED' };
+    const tx = {
+      backgroundTask: { create: vi.fn().mockResolvedValue(created) },
+      securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
+    };
+    const db = {
+      backgroundTask: { findFirst: vi.fn().mockResolvedValue(null) },
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const service = new BackgroundTaskService(db as unknown as PrismaClient);
+
+    await expect(service.create('creator-a', {
+      type: 'SYSTEM_HEALTH_CHECK', title: 'Valid schedule', runAt,
+    }, 'health-check-valid')).resolves.toEqual({ task: created, replayed: false });
+    expect(tx.backgroundTask.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ runAt: new Date(runAt) }),
+    }));
+  });
+
   it('rejects invalid or excessively distant schedules before database access', async () => {
     const findFirst = vi.fn();
     const db = { backgroundTask: { findFirst }, $transaction: vi.fn() };
