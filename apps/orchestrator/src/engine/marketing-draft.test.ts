@@ -25,7 +25,7 @@ describe('marketing draft assembler', () => {
     expect(first.evidence).toEqual(base.blueprint.evidenceSnapshot);
     expect(first.reviewStatus).toBe('NEEDS_REVIEW');
     expect(first.draftOutline).toHaveLength(5);
-    expect(first.limitations.join(' ')).toContain('Tidak mengirim pesan');
+    expect(first.limitations.join(' ')).toMatch(/tidak mengirim pesan/i);
   });
 
   it('requires an approved-for-planning blueprint', () => {
