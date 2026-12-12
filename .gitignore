@@ -10,4 +10,6 @@ dist/
 # Editor swap/temporary files
 *.swp
 *.swo
-\n# Local development process tracking\n.aicomp-dev.pid\n
+
+# Local development process tracking
+.aicomp-dev.pid
