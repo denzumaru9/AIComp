@@ -11,7 +11,7 @@ function onlyKeys(body: Record<string, unknown>, allowed: string[]) {
 const TERMINAL = ['SUCCEEDED', 'FAILED', 'CANCELLED'] as const;
 
 function parseIsoDateTime(value: string): Date | null {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$/i.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/i.exec(value);
   if (!match) return null;
   const [, yearText, monthText, dayText, hourText, minuteText, secondText, zone] = match;
   const year = Number(yearText), month = Number(monthText), day = Number(dayText);
@@ -21,7 +21,7 @@ function parseIsoDateTime(value: string): Date | null {
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth
     || hour > 23 || minute > 59 || second > 59) return null;
   if (zone !== 'Z' && zone !== 'z') {
-    const offset = /[+-](\\d{2}):(\\d{2})$/.exec(zone);
+    const offset = /[+-](\d{2}):(\d{2})$/.exec(zone);
     if (!offset || Number(offset[1]) > 23 || Number(offset[2]) > 59) return null;
   }
   const parsed = new Date(value);
