@@ -1,6 +1,7 @@
 import { loadBackgroundWorkerConfig } from './config.js';
 import { disconnectDb, getDb } from './services/db-service.js';
 import { BackgroundTaskWorker } from './services/background-task-worker.js';
+import { InMemoryBackgroundTaskMetrics } from './services/background-task-metrics.js';
 
 async function main() {
   const config = loadBackgroundWorkerConfig();
@@ -8,8 +9,9 @@ async function main() {
   await db.$queryRaw`SELECT 1`;
   console.log('[AIComp] Background worker database connection ready');
 
+  const metrics = new InMemoryBackgroundTaskMetrics();
   const worker = new BackgroundTaskWorker(db, config.AICOMP_BACKGROUND_WORKER_ID
-    || `worker-${process.pid}`);
+    || `worker-${process.pid}`, metrics);
   worker.start();
 
   let stopping = false;
