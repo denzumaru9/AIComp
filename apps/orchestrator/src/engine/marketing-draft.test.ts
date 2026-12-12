@@ -59,6 +59,19 @@ describe('marketing draft assembler', () => {
     }
   });
 
+  it('rejects additional English and Indonesian health-status targeting variants', () => {
+    for (const phrase of [
+      'Target based on health status',
+      'Target based on medical status',
+      'Target berdasarkan status kesehatan',
+      'Target berdasarkan status medis',
+    ]) {
+      expect(() => assembleMarketingDraft({
+        ...base, audienceHypothesis: phrase,
+      })).toThrow(/sensitive or protected traits/);
+    }
+  });
+
   it('rejects sensitive-trait targeting hidden in Creator assumptions', () => {
     expect(() => assembleMarketingDraft({
       ...base, creatorAssumptions: ['Exclude customers based on medical condition'],
