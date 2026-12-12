@@ -197,6 +197,35 @@ describe('BackgroundTaskWorker long-running lease guard', () => {
     }
   });
 
+  it('waits for an in-flight heartbeat before deciding the lease is valid', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new BackgroundTaskWorker({} as PrismaClient, 'worker-heartbeat');
+      let finishRenewal!: (renewed: boolean) => void;
+      const renew = vi.spyOn(worker as unknown as { renewLease: (task: unknown) => Promise<boolean> }, 'renewLease')
+        .mockImplementation(() => new Promise<boolean>((resolve) => { finishRenewal = resolve; }));
+      let finishOperation!: () => void;
+      const operation = new Promise<void>((resolve) => { finishOperation = resolve; });
+      let settled = false;
+      const run = (worker as unknown as {
+        withLeaseHeartbeat: <T>(task: unknown, operation: () => Promise<T>) =>
+          Promise<{ leaseValid: boolean; result: T }>;
+      }).withLeaseHeartbeat({ id: 'task-heartbeat-race', creatorId: 'creator-a',
+        leaseOwner: 'worker-heartbeat', leaseVersion: 6, attempts: 1, maxAttempts: 3 },
+      () => operation).then((value) => { settled = true; return value; });
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(renew).toHaveBeenCalledTimes(1);
+      finishOperation();
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      finishRenewal(false);
+      await expect(run).resolves.toEqual({ leaseValid: false, result: undefined });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('marks an operation lease-invalid when heartbeat renewal loses its fence', async () => {
     vi.useFakeTimers();
     try {
