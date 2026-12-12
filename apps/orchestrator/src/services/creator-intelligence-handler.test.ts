@@ -78,6 +78,7 @@ describe('creator intelligence HTTP boundary', () => {
     const auth = {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockResolvedValue(undefined),
     } as unknown as CreatorAuthService;
     const marketingDrafts = { create: vi.fn().mockResolvedValue({ id: 'draft-a' }) };
     const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
@@ -91,6 +92,24 @@ describe('creator intelligence HTTP boundary', () => {
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'marketing_draft', 'manage');
     expect(auth.requirePermission).toHaveBeenCalledWith('creator-a', 'product_service_blueprint', 'read');
     expect(auth.requirePermission).not.toHaveBeenCalledWith('creator-a', 'creator_context', 'manage');
+  });
+
+  it('blocks marketing draft mutations when the Creator emergency stop is active', async () => {
+    const auth = {
+      authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-a', sessionId: 'session-1' }),
+      requirePermission: vi.fn().mockResolvedValue(undefined),
+      assertNotEmergencyStopped: vi.fn().mockRejectedValue(new AuthError('Emergency stop is active', 423)),
+    } as unknown as CreatorAuthService;
+    const marketingDrafts = { create: vi.fn() };
+    const base = await start(auth, {} as CreatorIntelligenceService, undefined, undefined, undefined, undefined, marketingDrafts);
+    const response = await fetch(`${base}/creator/product-service-blueprints/blueprint-a/marketing-drafts`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'SOCIAL_POST', audienceHypothesis: 'Audience', contentGoal: 'Explain service' }),
+    });
+    expect(response.status).toBe(423);
+    expect(auth.assertNotEmergencyStopped).toHaveBeenCalledWith('creator-a');
+    expect(marketingDrafts.create).not.toHaveBeenCalled();
   });
 
   it('rejects unauthenticated requests before checking Creator permissions', async () => {
