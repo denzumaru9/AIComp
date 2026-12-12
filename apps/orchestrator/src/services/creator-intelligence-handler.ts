@@ -7,6 +7,7 @@ import { KnowledgeService } from './knowledge-service.js';
 import { KnowledgeResearchAssembler } from './knowledge-research-assembler.js';
 import { ProviderConnectionService } from './provider-connection-service.js';
 import { OpportunityService } from './opportunity-service.js';
+import { ProductServiceBlueprintService } from './product-service-blueprint-service.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -43,6 +44,7 @@ export function createCreatorIntelligenceHandler(
   knowledge?: KnowledgeService,
   providerConnections?: ProviderConnectionService,
   opportunities?: OpportunityService,
+  productBlueprints?: ProductServiceBlueprintService,
 ) {
   const multidisciplinaryReasoner = new MultidisciplinaryReasoner();
   const researchAssembler = new KnowledgeResearchAssembler();
@@ -75,6 +77,30 @@ export function createCreatorIntelligenceHandler(
       const isRead = method === 'GET';
       if (!path.startsWith('/creator/integrations/')) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
+      }
+
+      if (path === '/creator/product-service-blueprints' && method === 'GET') {
+        if (!productBlueprints) throw new AuthError('Product blueprint service unavailable', 503);
+        send(res, 200, { blueprints: await productBlueprints.list(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
+        return true;
+      }
+      const blueprintReview = path.match(/^\\/creator\\/product-service-blueprints\\/([^/]+)\\/review$/);
+      if (blueprintReview && method === 'PATCH') {
+        if (!productBlueprints) throw new AuthError('Product blueprint service unavailable', 503);
+        send(res, 200, { blueprint: await productBlueprints.review(identity.creatorId, decodeURIComponent(blueprintReview[1]!), await readBody(req)) });
+        return true;
+      }
+      const opportunityBlueprints = path.match(/^\\/creator\\/opportunities\\/([^/]+)\\/product-service-blueprints$/);
+      if (opportunityBlueprints && method === 'POST') {
+        if (!productBlueprints) throw new AuthError('Product blueprint service unavailable', 503);
+        send(res, 201, { blueprint: await productBlueprints.create(identity.creatorId, decodeURIComponent(opportunityBlueprints[1]!), await readBody(req)) });
+        return true;
+      }
+      const blueprint = path.match(/^\\/creator\\/product-service-blueprints\\/([^/]+)$/);
+      if (blueprint && method === 'GET') {
+        if (!productBlueprints) throw new AuthError('Product blueprint service unavailable', 503);
+        send(res, 200, { blueprint: await productBlueprints.get(identity.creatorId, decodeURIComponent(blueprint[1]!)) });
+        return true;
       }
 
       if (path === '/creator/opportunities' && method === 'GET') {
