@@ -43,6 +43,22 @@ describe('marketing draft assembler', () => {
     })).toThrow(/sensitive or protected traits/);
   });
 
+  it('rejects common Indonesian and English sensitive-attribute variants', () => {
+    for (const phrase of [
+      'Target berdasarkan etnis tertentu',
+      'Target berdasarkan politik tertentu',
+      'Target berdasarkan jenis kelamin',
+      'Target berdasarkan kondisi medis',
+      'Target berdasarkan status hamil',
+      'Target berdasarkan biometrik',
+      'Target berdasarkan gender identity',
+    ]) {
+      expect(() => assembleMarketingDraft({
+        ...base, audienceHypothesis: phrase,
+      })).toThrow(/sensitive or protected traits/);
+    }
+  });
+
   it('rejects empty, duplicate, or oversized evidence snapshots', () => {
     expect(() => assembleMarketingDraft({
       ...base, blueprint: { ...base.blueprint, evidenceSnapshot: [] },
