@@ -392,7 +392,7 @@ describe('creator intelligence HTTP boundary', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ opportunities: [{ id: 'opp-a', score: 90 }, { id: 'opp-b', score: 70 }] });
     expect(opportunities.compare).toHaveBeenCalledWith('creator-authenticated', ['opp-a', 'opp-b']);
-    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'creator_context', 'read');
+    expect(auth.requirePermission).toHaveBeenCalledWith('creator-authenticated', 'opportunity', 'read');
   });
 
   it('blocks opportunity mutations when the Creator emergency stop is active', async () => {
