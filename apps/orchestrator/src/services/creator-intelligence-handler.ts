@@ -83,17 +83,20 @@ export function createCreatorIntelligenceHandler(
       if (isMarketingDraftRoute) {
         await auth.requirePermission(identity.creatorId, 'marketing_draft', isRead ? 'read' : 'manage');
       }
+      const isBlueprintMarketingCreate = /^\/creator\/product-service-blueprints\/[^/]+\/marketing-drafts$/.test(path);
       const isBlueprintRoute = path === '/creator/product-service-blueprints'
         || /^\/creator\/product-service-blueprints\/[^/]+(?:\/review)?$/.test(path)
         || /^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path);
-      if (isBlueprintRoute) {
+      if (isBlueprintRoute || isBlueprintMarketingCreate) {
         await auth.requirePermission(
           identity.creatorId,
           'product_service_blueprint',
-          isRead ? 'read' : 'manage',
+          isBlueprintMarketingCreate || isRead ? 'read' : 'manage',
         );
       }
-      if (!path.startsWith('/creator/integrations/')) {
+      // Dedicated feature permissions are sufficient for these scoped resources.
+      // Do not additionally require the broad creator_context permission.
+      if (!path.startsWith('/creator/integrations/') && !isMarketingDraftRoute && !isBlueprintRoute) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
 
