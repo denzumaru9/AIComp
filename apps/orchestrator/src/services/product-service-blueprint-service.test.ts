@@ -70,6 +70,22 @@ describe('ProductServiceBlueprintService', () => {
     }));
   });
 
+  it('rejects malformed Creator assumptions before opening a database transaction', async () => {
+    const invalidValues = [
+      [42],
+      [''],
+      ['   '],
+      ['x'.repeat(1001)],
+    ];
+    for (const creatorAssumptions of invalidValues) {
+      const { db } = database();
+      const service = new ProductServiceBlueprintService(db as unknown as PrismaClient);
+      await expect(service.create('creator-a', 'opp-1', { ...input, creatorAssumptions }))
+        .rejects.toMatchObject({ statusCode: 400 });
+      expect(db.$transaction).not.toHaveBeenCalled();
+    }
+  });
+
   it('does not reveal opportunities owned by another Creator', async () => {
     const { db } = database();
     db.opportunityRecord.findFirst.mockResolvedValue(null);
