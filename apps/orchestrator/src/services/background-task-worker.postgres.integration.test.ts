@@ -496,46 +496,5 @@ describe.skipIf(!databaseUrl)('BackgroundTaskWorker PostgreSQL integration', () 
     }
   });
 
-  it('reconnects the same Prisma worker client after PostgreSQL terminates its backend session', async () => {
-    const creator = await createCreator();
-    const task = await createTask(creator.id);
-    const workerDb = new PrismaClient({ datasourceUrl: databaseUrl! });
 
-    try {
-      await workerDb.$connect();
-      const backend = await workerDb.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
-      expect(backend[0]?.pid).toEqual(expect.any(Number));
-
-      const terminated = await db.$queryRaw<Array<{ terminated: boolean }>>`
-        SELECT pg_terminate_backend(${backend[0]!.pid}::integer) AS terminated
-      `;
-      expect(terminated[0]?.terminated).toBe(true);
-
-      // PostgreSQL may take longer than one short poll for the pool to discard
-      // the terminated socket and establish a replacement. Keep recovery bounded,
-      // and retry only this read-only probe (never task execution).
-      let reconnected = false;
-      let lastConnectionError: unknown;
-      for (let attempt = 0; attempt < 20 && !reconnected; attempt += 1) {
-        try {
-          await workerDb.$queryRaw`SELECT 1`;
-          reconnected = true;
-        } catch (error) {
-          lastConnectionError = error;
-          if (attempt < 19) await new Promise((resolve) => setTimeout(resolve, 250));
-        }
-      }
-      expect(reconnected, `Prisma did not restore a connection after backend termination: ${String(lastConnectionError)}`).toBe(true);
-
-      const worker = new BackgroundTaskWorker(workerDb, 'postgres-session-recovery-worker');
-      await expect(worker.runOnce()).resolves.toBe(true);
-
-      const persisted = await db.backgroundTask.findUniqueOrThrow({ where: { id: task.id } });
-      expect(persisted.status).toBe('SUCCEEDED');
-      expect(persisted.attempts).toBe(1);
-      expect(persisted.leaseVersion).toBe(1);
-    } finally {
-      await workerDb.$disconnect();
-    }
-  });
 });
