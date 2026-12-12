@@ -14,15 +14,24 @@ This document records the planned assistant capabilities for the Central Executi
 | 25 | Free & Low-Cost Runtime | Cost-aware model selection, local/mock fallbacks, usage limits, and transparent capability reporting. |
 | 26 | Advanced Security Hardening | Least-privilege permissions, authenticated sessions, secret isolation, audit trails, emergency stop, and production boundary review. |
 | 27 | Tool & Skill Ecosystem — including authorized device control | Registry and permissioned adapters for tools, apps, and compatible devices. Device control is limited to explicitly connected devices and user-granted capabilities; sensitive operations require confirmation, are logged, and can be stopped/revoked. |
-| 28 | Voice Intelligence — listening and speaking | **Listening:** user-initiated microphone capture, speech-to-text, Indonesian command understanding, visible recording/listening state, and immediate stop. **Speaking:** text-to-speech responses, playback controls, and user-configurable voice/output settings. Voice features must not record covertly or remain active without a clear user-controlled session. |
-| 29 | Advanced Creator Interface | Unified text/voice controls, device/tool connection management, permission prompts, activity history, and accessible status indicators. |
+| 28 | Voice Intelligence — listening and natural speaking | **Listening:** user-initiated microphone capture, speech-to-text, Indonesian command understanding, visible recording/listening state, and immediate stop. **Speaking:** natural-sounding, expressive text-to-speech with conversational rhythm, clear Indonesian pronunciation, appropriate pauses and intonation, and adjustable speaking style. Users can select a **female or male voice** (and choose among available voice options), preview voices before selecting, and adjust speaking speed and volume where supported. Preferences are saved per Creator; text fallback and playback controls remain available. |
+| 29 | Advanced Creator Interface | Unified text/voice controls, device/tool connection management, voice selection and preview settings, permission prompts, activity history, and accessible status indicators. |
 | 30 | Proactive Intelligence & Production Readiness | User-configured reminders and proactive suggestions, operational monitoring, recovery controls, privacy/security verification, and production acceptance gates. |
 
 ## Three explicit Jarvis capabilities
 
 1. **Hear the user:** microphone input and speech recognition, enabled only after the user starts a listening session and grants microphone permission.
-2. **Speak to the user:** speech synthesis for answers, summaries, and notifications, with mute/stop controls and text fallback.
+2. **Speak naturally:** speech synthesis for answers, summaries, and notifications. The voice should sound conversational rather than robotic, with natural pacing, pauses, intonation, and clear Indonesian pronunciation. Users can switch between female and male voice options, preview the available voices, and tune supported speech settings such as speed and volume. The selected preference is saved and can be changed at any time.
 3. **Control authorized devices:** actions through explicitly connected Android, computer, smart-home, or app integrations where supported. Access is scoped per device and action; no hidden surveillance, unrestricted OS access, or silent high-impact actions.
+
+## Voice experience acceptance criteria
+
+- Provide selectable female and male voice options. The exact catalog depends on the configured speech provider; do not promise a voice that the provider does not offer.
+- Include a short voice preview before applying a selection, plus a clear way to switch voice at any time.
+- Save voice preference per Creator and restore it on the next session. Provide a sensible text-only fallback if speech synthesis is unavailable.
+- Prioritize natural prosody, intelligibility, pronunciation of Indonesian words and names, and responsive playback over merely increasing voice volume or pitch.
+- Expose supported controls such as speaking rate and volume; do not imply pitch/gender controls exist if the selected provider does not support them.
+- Allow the user to stop playback or mute speech immediately. Do not autoplay speech unexpectedly in contexts where the user has not enabled it.
 
 ## Required safety and acceptance gates
 
