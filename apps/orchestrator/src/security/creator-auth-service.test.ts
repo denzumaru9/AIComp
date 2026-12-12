@@ -89,7 +89,7 @@ describe('CreatorAuthService', () => {
   });
 
   it('allows creator permission changes but protects the emergency security control', async () => {
-    const { db } = makeDb();
+    const { db, tx } = makeDb();
     const service = new CreatorAuthService(db as unknown as PrismaClient, 'test-auth-secret-with-at-least-32-characters');
     await service.updatePermission('creator-1', 'session', 'create', false);
     await service.updatePermission('creator-1', 'opportunity', 'read', false);
