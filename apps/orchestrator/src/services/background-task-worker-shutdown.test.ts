@@ -15,9 +15,15 @@ describe('BackgroundTaskWorker shutdown', () => {
     };
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const auditCreate = vi.fn().mockResolvedValue({});
+    const creatorPermission = { findUnique: vi.fn().mockResolvedValue({ granted: true }) };
+    const creatorSafetyState = { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) };
+    const creator = { findUnique: vi.fn().mockResolvedValue({ disabledAt: null }) };
     const tx = {
       backgroundTask: { updateMany },
       securityAuditLog: { create: auditCreate },
+      creatorPermission,
+      creatorSafetyState,
+      creator,
     };
     let releaseExecution!: () => void;
     let markExecutionStarted!: () => void;
