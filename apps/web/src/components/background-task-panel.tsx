@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { API_URL, getAccessToken } from '@/lib/auth-client';
 
 type BackgroundTask = {
@@ -89,7 +90,7 @@ export function BackgroundTaskPanel({ permissions }: { permissions: string[] }) 
 
   useEffect(() => { void load(); }, [load]);
 
-  const createTask = async (event: React.FormEvent) => {
+  const createTask = async (event: FormEvent) => {
     event.preventDefault();
     if (!canManage || !title.trim()) return;
     setLoading(true);
