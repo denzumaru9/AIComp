@@ -57,7 +57,8 @@ export function createCreatorIntelligenceHandler(
     const production = process.env.NODE_ENV === 'production';
     const localOrigin = !production && (origin === 'http://localhost:3000' || origin === 'http://localhost:3001');
     const codespacesOrigin = !production && Boolean(origin && /^https:\/\/[^/]+\.app\.github\.dev$/.test(origin));
-    const allowed = !origin || origin === process.env.AICOMP_WEB_ORIGIN || localOrigin || codespacesOrigin;
+    const configuredWebOrigin = process.env.AICOMP_WEB_ORIGIN ?? process.env.RENDER_EXTERNAL_URL;
+    const allowed = !origin || origin === configuredWebOrigin || localOrigin || codespacesOrigin;
     if (!allowed) { send(res, 403, { error: 'Origin is not allowed' }); return true; }
     if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
