@@ -85,3 +85,12 @@ The dashboard surface is implemented in the Phase 11 runtime branch. Its final a
 - The successful summary route test now asserts both permission checks and their order.
 - Implementation/test head `2c2451b41bed64db3de5922d2b1399bef7268347` passed push CI `48981885045` and pull-request CI `48981889967`; both completed all 24 job steps successfully.
 - The new regression test is automated boundary coverage; it does not replace the deferred authenticated dashboard UI/API acceptance pass.
+
+## Latest exact-head verification — 2026-12-12 (follow-up)
+
+- Runtime PR #14 head: `c72ef9798e7e8b0f3a74e1f99157e388a649f279`.
+- Push workflow run `48982172696`: **success**.
+- Pull-request workflow run `48982177713`: **success**.
+- Both exact-head workflows completed successfully, including the Creator-context permission regression test, PostgreSQL integration, workspace build, isolated worker image/Compose validation, worker-container runtime smoke test, orchestrator health smoke test, and standalone worker startup/graceful-shutdown smoke test.
+- Design PR #13 head: `2ff7007744463d93b46d3c6d2520a959127a7517`; pull-request workflow run `48982763861`: **success**. No push-event run was returned for this head.
+- These CI results validate their respective exact PR heads only. They do not constitute independent security review, authenticated manual dashboard/API acceptance, production approval, or merge authorization.
