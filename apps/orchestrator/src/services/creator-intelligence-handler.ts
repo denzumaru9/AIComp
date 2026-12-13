@@ -6,6 +6,7 @@ import { CreatorIntelligenceService } from './creator-intelligence-service.js';
 import { KnowledgeService } from './knowledge-service.js';
 import { KnowledgeResearchAssembler } from './knowledge-research-assembler.js';
 import { ProviderConnectionService } from './provider-connection-service.js';
+import { OpportunityService } from './opportunity-service.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -41,6 +42,7 @@ export function createCreatorIntelligenceHandler(
   intelligence: CreatorIntelligenceService,
   knowledge?: KnowledgeService,
   providerConnections?: ProviderConnectionService,
+  opportunities?: OpportunityService,
 ) {
   const multidisciplinaryReasoner = new MultidisciplinaryReasoner();
   const researchAssembler = new KnowledgeResearchAssembler();
@@ -71,8 +73,52 @@ export function createCreatorIntelligenceHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const isRead = method === 'GET';
-      if (!path.startsWith('/creator/integrations/')) {
+      const isOpportunityRoute = path === '/creator/opportunities'
+        || /^\/creator\/opportunities\/[^/]+(?:\/review)?$/.test(path)
+        || path === '/creator/opportunities/compare';
+      const opportunityMutation = (path === '/creator/opportunities' && method === 'POST')
+        || (/^\/creator\/opportunities\/[^/]+\/review$/.test(path) && method === 'PATCH')
+        || (/^\/creator\/opportunities\/[^/]+$/.test(path) && method === 'DELETE');
+      if (isOpportunityRoute) {
+        await auth.requirePermission(identity.creatorId, 'opportunity', isRead ? 'read' : 'manage');
+      } else if (!path.startsWith('/creator/integrations/')) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
+      }
+      if (opportunityMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
+
+      if (path === '/creator/opportunities' && method === 'GET') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        send(res, 200, { opportunities: await opportunities.list(identity.creatorId, Number(url.searchParams.get('limit') ?? 20)) });
+        return true;
+      }
+      if (path === '/creator/opportunities/compare' && method === 'GET') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        const rawIds = url.searchParams.get('ids') ?? '';
+        send(res, 200, { opportunities: await opportunities.compare(identity.creatorId, rawIds.split(',').filter(Boolean)) });
+        return true;
+      }
+      if (path === '/creator/opportunities' && method === 'POST') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        send(res, 201, { opportunity: await opportunities.create(identity.creatorId, await readBody(req)) });
+        return true;
+      }
+      const opportunityReview = path.match(/^\/creator\/opportunities\/([^/]+)\/review$/);
+      if (opportunityReview && method === 'PATCH') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        send(res, 200, { opportunity: await opportunities.review(identity.creatorId, decodeURIComponent(opportunityReview[1]!), await readBody(req)) });
+        return true;
+      }
+      const opportunity = path.match(/^\/creator\/opportunities\/([^/]+)$/);
+      if (opportunity && method === 'GET') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        send(res, 200, { opportunity: await opportunities.get(identity.creatorId, decodeURIComponent(opportunity[1]!)) });
+        return true;
+      }
+      if (opportunity && method === 'DELETE') {
+        if (!opportunities) throw new AuthError('Opportunity service unavailable', 503);
+        await opportunities.delete(identity.creatorId, decodeURIComponent(opportunity[1]!));
+        send(res, 200, { ok: true });
+        return true;
       }
 
       if (path === '/creator/profile' && method === 'GET') {

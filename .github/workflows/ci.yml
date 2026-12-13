@@ -2,9 +2,9 @@ name: AIComp CI
 
 on:
   push:
-    branches: [main, "audit/**", "phase-5/**", "phase-6/**", "phase-7/**"]
+    branches: [main, "audit/**", "phase-5/**", "phase-6/**", "phase-7/**", "phase-8/**"]
   pull_request:
-    branches: [main, "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "phase-7/**"]
+    branches: [main, "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "phase-7/**", "phase-8/**"]
 
 permissions:
   contents: read
@@ -80,6 +80,9 @@ jobs:
 
       - name: Apply database migrations for integration tests
         run: pnpm --filter @aicomp/orchestrator exec prisma migrate deploy
+
+      - name: Verify Phase 8 evidence deduplication against legacy data
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/phase8-evidence-dedup-migration-fixture.sql
 
       - name: Run orchestrator tests
         run: pnpm --filter @aicomp/orchestrator test
