@@ -15,6 +15,7 @@ type LeasedTask = {
 
 export class BackgroundTaskWorker {
   private running = false;
+  private ready = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private wake: (() => void) | undefined;
   private loopPromise: Promise<void> | undefined;
@@ -78,6 +79,10 @@ export class BackgroundTaskWorker {
     return { leaseValid: !leaseLost, result };
   }
 
+  isReady(): boolean {
+    return this.running && this.ready;
+  }
+
   start() {
     if (this.running) return;
     this.running = true;
@@ -88,6 +93,7 @@ export class BackgroundTaskWorker {
 
   async stop() {
     this.running = false;
+    this.ready = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     this.wake?.();
@@ -98,8 +104,15 @@ export class BackgroundTaskWorker {
 
   private async loop() {
     while (this.running) {
-      try { await this.runOnce(); }
-      catch (error) { console.error('[AIComp] Background worker iteration failed:', error); }
+      try {
+        await this.runOnce();
+        if (!this.ready) {
+          this.ready = true;
+          console.log('[AIComp] Background task worker ready: database polling succeeded');
+        }
+      } catch (error) {
+        console.error('[AIComp] Background worker iteration failed:', error);
+      }
       if (this.running) await new Promise<void>((resolve) => {
         this.wake = resolve;
         this.timer = setTimeout(() => { this.wake = undefined; resolve(); }, POLL_MS);
