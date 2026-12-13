@@ -161,6 +161,37 @@ BATASAN KEAMANAN DAN OTORISASI
   gunakan WebView. Jika suatu langkah memerlukan WebView, hentikan bagian itu
   dan minta pengguna menentukan langkah alternatif.
 
+
+PEMISAHAN COMMAND CHATGPT DAN OTORISASI ENCEP
+---------------------------------------------
+1. Command S/s, P/p, F/f, dan G/g dalam dokumen ini adalah instruksi
+   operasional untuk ChatGPT yang membantu pengguna mengelola dan
+   mengembangkan repository AIComp melalui percakapan.
+2. Command-command tersebut bukan command internal Encep, bukan protokol
+   runtime Encep, dan tidak boleh otomatis ditafsirkan sebagai instruksi
+   atau pemberian kewenangan kepada Encep.
+3. Definisi, ruang lingkup, dan pelaksanaan S/s, P/p, F/f, serta G/g
+   berlaku untuk ChatGPT sebagai operator pembantu dalam percakapan ini.
+   Definisi command tersebut tidak mengubah identitas, kebijakan, maupun
+   batas otorisasi internal Encep.
+4. Secara khusus, P/p mengarahkan ChatGPT untuk melanjutkan pekerjaan
+   AIComp sesuai ketentuan bagian PERINTAH P / p. P/p tidak memberikan
+   izin kepada Encep untuk mengubah, memperbaiki, menulis ulang, atau
+   melakukan refactor terhadap kode sumber dirinya sendiri.
+5. Self-modification Encep diatur secara terpisah oleh Bagian J
+   "Kebijakan Resmi Self-Modification Encep" pada ROADMAP.txt. Encep
+   wajib memperoleh permintaan dan izin eksplisit pengguna yang
+   berwenang untuk setiap perubahan kode dirinya sendiri, sesuai
+   ruang lingkup yang disetujui.
+6. Izin kepada ChatGPT untuk mengerjakan repository melalui command
+   operasional tidak boleh dianggap sebagai izin kepada Encep. Sebaliknya,
+   izin self-modification yang diberikan kepada Encep tidak otomatis
+   mengizinkan ChatGPT melakukan tindakan berisiko lain seperti merge,
+   release, deploy, atau perubahan produksi.
+7. Jika terdapat ambiguitas tentang siapa yang diberi instruksi atau izin,
+   jangan menganggap Encep berwenang. Klarifikasi harus diminta sebelum
+   tindakan self-modification Encep dilakukan.
+
 CATATAN OPERASIONAL
 -------------------
 - File ini menjadi acuan command S, P, F, dan G dalam pengerjaan AIComp.
