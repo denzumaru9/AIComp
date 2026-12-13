@@ -1,0 +1,74 @@
+DAFTAR COMMAND RESMI AICOMP
+============================
+
+Command  Fungsi
+-------  ---------------------------------------------------------------
+S / s    Memeriksa status terbaru AIComp: fase, PR, commit, CI, dan blocker.
+P / p    Melanjutkan seluruh pengembangan AIComp secara otomatis sampai selesai.
+F / f    Menampilkan grafik roadmap resmi 31 fase (Fase 0–30).
+G / g    Menampilkan laporan progres terperinci fase aktif.
+
+KETENTUAN PENGGUNAAN
+-------------------
+- Semua command menerima huruf besar maupun kecil.
+- S hanya memeriksa; tidak mengubah proyek.
+- P melanjutkan pekerjaan tanpa jeda yang tidak perlu.
+- F mempertahankan nama dan urutan resmi seluruh 31 fase.
+- G menampilkan progres fase aktif, detail implementasi, pengujian,
+  CI, commit, kendala, dan rencana berikutnya.
+
+ATURAN KHUSUS P
+---------------
+1. Prioritaskan penyelesaian dan jalur kritis.
+2. Percepat pekerjaan dengan paralelisasi jika memungkinkan.
+3. Perbaiki bug dan kegagalan CI.
+4. Hindari pemeriksaan berulang dan scope creep.
+5. Jangan berhenti setelah CI berhasil; lanjutkan pekerjaan aman berikutnya.
+6. Jangan menunggu perintah P berikutnya selama masih ada pekerjaan yang
+   bisa dilakukan.
+7. Jangan merge, deploy, atau melakukan tindakan berisiko tanpa persetujuan
+   eksplisit.
+
+DEFINISI OPERASIONAL
+--------------------
+S / s:
+  Periksa keadaan terbaru repository, fase aktif, PR, SHA commit, status CI,
+  dan blocker. Jangan mengubah file atau branch.
+
+P / p:
+  Lanjutkan siklus kerja AIComp secara berkesinambungan: audit, riset,
+  perencanaan, implementasi fitur, perbaikan bug, refactor yang diperlukan,
+  pembaruan dependensi yang aman, dokumentasi, integrasi, pengujian, CI,
+  dan pemeliharaan. Setelah satu langkah selesai, evaluasi dan kerjakan
+  langkah aman berikutnya tanpa menunggu P berikutnya. Berhenti hanya jika
+  ada blocker nyata, membutuhkan akses/keputusan pengguna, atau tindakan
+  memerlukan persetujuan eksplisit.
+
+F / f:
+  Tampilkan roadmap resmi AIComp sebanyak 31 fase (Fase 0 sampai Fase 30)
+  dengan nama dan urutan kanonis yang tidak diubah.
+
+G / g:
+  Tampilkan laporan fase aktif secara terperinci: tujuan dan ruang lingkup,
+  progres implementasi, file/fitur yang dikerjakan, pengujian, CI, commit,
+  blocker/risiko, acceptance gate yang tersisa, dan rencana berikutnya.
+
+BATASAN KEAMANAN DAN OTORISASI
+------------------------------
+- Jangan merge atau deploy tanpa persetujuan eksplisit.
+- Jangan melakukan provisioning berbayar atau mengubah resource produksi
+  tanpa persetujuan eksplisit.
+- Jangan melakukan perubahan keamanan kritis atau migrasi database produksi
+  tanpa persetujuan eksplisit.
+- Jangan mengekspos port atau layanan ke publik tanpa persetujuan eksplisit.
+- Jangan mengklaim pekerjaan, pengujian, atau CI berhasil sebelum diverifikasi.
+- Pertahankan prinsip least privilege, isolasi Creator, audit trail,
+  persetujuan pengguna, dan Emergency Stop.
+- TinyFish tidak digunakan untuk browser control sampai pengguna
+  secara eksplisit mengizinkan kembali.
+
+CATATAN
+-------
+Command ini adalah acuan resmi percakapan dan pengerjaan AIComp.
+Status CI dan progres harus selalu diperiksa terhadap commit/PR terbaru;
+hasil lama tidak boleh dianggap bukti untuk head yang berbeda.
