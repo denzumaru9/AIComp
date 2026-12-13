@@ -4,7 +4,7 @@
 Design only. This document does not claim that a scheduler, queue, worker, notification service, or persistent task runtime has been implemented.
 
 ## Goal
-Allow Jarvis to continue explicitly authorized, bounded work when the dashboard or mobile app is closed. The user must be able to inspect, pause, resume, cancel, and revoke tasks independently of the dashboard session.
+Allow Encep to continue explicitly authorized, bounded work when the dashboard or mobile app is closed. The user must be able to inspect, pause, resume, cancel, and revoke tasks independently of the dashboard session.
 
 ## Core architecture
 1. **Task API** — authenticates the Creator, validates task type and payload, checks permissions, records explicit consent and limits, and creates a durable task.
