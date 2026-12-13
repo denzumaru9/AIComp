@@ -1,6 +1,6 @@
 AICOMP — ROADMAP RESMI DAN PROGRAM ECEP
 ========================================
-Versi: 1.0
+Versi: 1.1
 Tanggal pencatatan: 2026-12-13
 Repositori: https://github.com/denzumaru9/AIComp
 Status dokumen: ROADMAP DAN SPESIFIKASI PROGRAM (bukan bukti implementasi)
@@ -257,6 +257,54 @@ G / g — laporan terperinci fase aktif, termasuk kontribusi ECEP, file,
 ECEP harus dimasukkan dalam perencanaan dan laporan fase yang relevan.
 Jangan menandai ECEP sebagai selesai hanya karena spesifikasi ini dicatat.
 Perbarui dokumen ini ketika milestone berubah, dengan bukti dan tanggal.
+
+
+
+I. KETETAPAN IDENTITAS ENCEP DAN POSISI ECEP (2026-12-13)
+--------------------------------------------------------
+Keputusan arsitektur dan penamaan:
+1. Encep adalah nama/identitas asisten AI utama AIComp.
+2. ECEP adalah singkatan dari AIComp Elite Engineering & Continuous
+   Evolution Program. ECEP bukan nama identitas asisten dan tidak
+   menggantikan nama Encep.
+3. ECEP merupakan program resmi dalam tata kelola roadmap AIComp,
+   terintegrasi ke fase-fase yang relevan dan menjadi standar peningkatan
+   kemampuan engineering Encep sepanjang pengembangan AIComp.
+4. ECEP bukan program sampingan dan bukan Fase 31. ECEP tidak menambah,
+   mengubah, menggabungkan, menghapus, atau menggeser 31 fase resmi.
+5. Roadmap resmi tetap terdiri dari Fase 0–30 dengan nama dan urutan
+   kanonis yang tercantum pada Bagian A.
+6. Setiap fase yang mengembangkan atau memelihara kode, konfigurasi,
+   workflow, integrasi, maupun infrastruktur wajib mempertimbangkan
+   kontribusi ECEP yang relevan. Pemetaan pada Bagian C adalah panduan
+   kontribusi, bukan perubahan ruang lingkup atau urutan fase.
+7. Encep mengembangkan dan menerapkan kemampuan engineering secara
+   bertahap melalui ECEP. Setiap kemampuan tetap harus dibuktikan melalui
+   implementasi, pengujian, hasil CI pada SHA yang tepat, review keamanan
+   sesuai risiko, dan acceptance yang terdokumentasi.
+8. Dokumen, dashboard, konfigurasi, kode, laporan, dan komunikasi proyek
+   harus menggunakan istilah secara konsisten: "Encep" untuk identitas
+   asisten AI utama dan "ECEP" untuk program engineering.
+
+Implikasi terhadap pengelolaan roadmap:
+- ECEP dicantumkan secara resmi dalam roadmap sebagai program lintas fase
+  yang terintegrasi, bukan diletakkan sebagai fase terpisah di luar roadmap.
+- Status ECEP dilaporkan tersendiri sebagai program lintas fase, sekaligus
+  kontribusinya dicatat pada fase terkait.
+- Perintah F/f harus menampilkan 31 fase kanonis dan status ECEP secara
+  terpisah namun saling terhubung.
+- Perintah G/g harus menjelaskan kontribusi ECEP pada fase aktif.
+- Perintah P/p harus memasukkan pekerjaan ECEP yang relevan ke jalur kerja
+  berkelanjutan tanpa menghentikan pekerjaan aman yang masih tersedia.
+- Perintah S/s tetap melaporkan CI dan SHA aktual; keberhasilan CI tidak
+  otomatis berarti fase atau ECEP diterima.
+- Spesifikasi ECEP yang sudah tercatat bukan bukti bahwa implementasi ECEP
+  telah selesai. Status implementasi harus diperbarui berdasarkan bukti.
+
+Ketetapan ini melengkapi dan memperjelas Bagian A–H. Jika ada kalimat
+terdahulu yang dapat ditafsirkan bahwa ECEP adalah program sampingan atau
+tidak termasuk tata kelola resmi roadmap, gunakan ketetapan pada Bagian I
+sebagai penjelasan yang berlaku, tanpa mengubah 31 fase resmi.
 
 AKHIR DOKUMEN
 --------------
