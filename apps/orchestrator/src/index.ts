@@ -69,7 +69,8 @@ async function main() {
       if (req.method === 'GET' && req.url === '/health') {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ status: 'ok', adapter: config.AICOMP_ADAPTER,
-          backgroundWorker: backgroundTaskWorker ? 'embedded' : 'external' }));
+          backgroundWorker: backgroundTaskWorker ? 'embedded' : 'external',
+          backgroundWorkerReady: backgroundTaskWorker ? backgroundTaskWorker.isReady() : null }));
         return;
       }
       if (req.url === '/hooks/event') {
