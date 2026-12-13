@@ -117,6 +117,14 @@ describe('KnowledgeService Creator boundaries', () => {
     expect(result.replayed).toBe(true);
     expect(db.knowledgeSource.create).not.toHaveBeenCalled();
     expect(db.knowledgeRecord.create).not.toHaveBeenCalled();
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        creatorId: 'creator-a',
+        action: 'knowledge.ingestion.replay',
+        outcome: 'success',
+        metadata: { sourceId: 'source-a', recordId: 'record-a' },
+      }),
+    });
   });
 
   it('rejects reusing an idempotency key for different content', async () => {
