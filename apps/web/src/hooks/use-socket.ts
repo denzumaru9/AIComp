@@ -7,6 +7,7 @@ import type { AgentEvent, AgentStatus } from '@aicomp/shared';
 import { AGENT_ROLE_MAP } from '@aicomp/shared';
 import type { ActiveCollaboration } from '@/store/agent-store';
 import { extractShortResponse } from '@/lib/voice-utils';
+import { getAccessToken, registerTokenRefreshHandler } from '@/lib/auth-client';
 
 const ORCHESTRATOR_URL = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:4000';
 
@@ -22,6 +23,7 @@ export function useSocket() {
     initAgents,
     updateAgentStatus,
     createSessionState,
+    setSessionMessages,
     handleSessionEvent,
     addBabyAgent,
     removeBabyAgent,
@@ -33,17 +35,22 @@ export function useSocket() {
 
     const socket = io(ORCHESTRATOR_URL, {
       transports: ['websocket'],
-      auth: { token: process.env.NEXT_PUBLIC_AICOMP_ACCESS_TOKEN ?? '' },
+      auth: (callback) => callback({ token: getAccessToken() }),
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionAttempts: Infinity,
     });
 
     socketRef.current = socket;
+    registerTokenRefreshHandler(() => { socket.disconnect(); socket.connect(); });
 
     socket.on('connect', () => {
       console.log('[WS] Connected to orchestrator');
       setConnected(true);
+      const activeSessionId = useAgentStore.getState().activeSessionId;
+      if (activeSessionId) {
+        socket.emit('session:switch', { sessionId: activeSessionId });
+      }
       addMessage({
         id: `sys-${Date.now()}`,
         sender: 'system',
@@ -77,17 +84,6 @@ export function useSocket() {
           handleMovementEvent(event);
         } else {
           handleEvent(event);
-          if (event.stream === 'assistant' && event.data.text) {
-            const roleMeta = AGENT_ROLE_MAP.get(event.agentId);
-            addMessage({
-              id: event.id,
-              sender: 'agent',
-              agentId: event.agentId,
-              agentName: roleMeta?.name ?? event.agentId,
-              content: event.data.text as string,
-              timestamp: event.timestamp,
-            });
-          }
         }
       }
     });
@@ -154,6 +150,31 @@ export function useSocket() {
       }
     });
 
+    socket.on('session:history', (data: {
+      sessionId: string;
+      messages: Array<{
+        id: string;
+        senderType: 'USER' | 'AGENT' | 'SYSTEM';
+        content: string;
+        createdAt: string | Date;
+        metadata?: Record<string, unknown> | null;
+      }>;
+    }) => {
+      const messages = data.messages.map((message) => {
+        const agentId = typeof message.metadata?.agentId === 'string' ? message.metadata.agentId : undefined;
+        const roleMeta = agentId ? AGENT_ROLE_MAP.get(agentId) : undefined;
+        return {
+          id: message.id,
+          sender: message.senderType === 'USER' ? 'user' as const : message.senderType === 'SYSTEM' ? 'system' as const : 'agent' as const,
+          agentId,
+          agentName: roleMeta?.name ?? agentId,
+          content: message.content,
+          timestamp: new Date(message.createdAt).getTime(),
+        };
+      });
+      setSessionMessages(data.sessionId, messages);
+    });
+
     socket.on('session:created', (data: { sessionId: string; projectName: string }) => {
       handleSessionEvent({ type: 'created', sessionId: data.sessionId, projectName: data.projectName });
     });
@@ -188,6 +209,7 @@ export function useSocket() {
     });
 
     return () => {
+      registerTokenRefreshHandler(null);
       socket.disconnect();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

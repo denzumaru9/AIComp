@@ -7,15 +7,124 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Creator {
+  id             String               @id @default(cuid())
+  email          String               @unique
+  displayName    String
+  passwordHash   String
+  mfaEnabled     Boolean              @default(false)
+  totpSecretEncrypted String?
+  pendingTotpSecretEncrypted String?
+  lastTotpStep   Int?
+  disabledAt     DateTime?
+  sessions       Session[]
+  projects       Project[]
+  tasks          Task[]
+  activityLogs   ActivityLog[]
+  authSessions   CreatorAuthSession[]
+  mfaChallenges  CreatorMfaChallenge[]
+  recoveryCodes  CreatorRecoveryCode[]
+  permissions    CreatorPermission[]
+  auditLogs      SecurityAuditLog[]
+  safetyState    CreatorSafetyState?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+}
+
+model CreatorAuthSession {
+  id               String    @id @default(cuid())
+  creatorId        String
+  creator          Creator   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+
+  @@index([creatorId, expiresAt])
+}
+
+model CreatorMfaChallenge {
+  id                String    @id @default(cuid())
+  creatorId         String
+  creator           Creator   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  challengeTokenHash String   @unique
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([creatorId, expiresAt, consumedAt])
+}
+
+model CreatorRecoveryCode {
+  id        String             @id @default(cuid())
+  creatorId String
+  creator   Creator            @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  purpose   RecoveryCodePurpose
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime           @default(now())
+
+  @@unique([creatorId, purpose, codeHash])
+  @@index([creatorId, purpose, usedAt])
+}
+
+enum RecoveryCodePurpose {
+  ACCOUNT_RECOVERY
+  MFA_BACKUP
+}
+
+model CreatorPermission {
+  id        String   @id @default(cuid())
+  creatorId String
+  creator   Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  resource  String
+  action    String
+  granted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([creatorId, resource, action])
+  @@index([creatorId, granted])
+}
+
+model SecurityAuditLog {
+  id        String   @id @default(cuid())
+  creatorId String?
+  creator   Creator? @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+  action    String
+  outcome   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([creatorId, createdAt])
+  @@index([action, createdAt])
+}
+
+model CreatorSafetyState {
+  id               String   @id @default(cuid())
+  creatorId        String   @unique
+  creator          Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  emergencyStopped Boolean  @default(false)
+  reason           String?
+  stoppedAt        DateTime?
+  updatedAt        DateTime @updatedAt
+}
+
 model Session {
   id          String        @id @default(cuid())
   projectName String
   sessionId   String        @unique
   teamName    String?
   status      SessionStatus @default(ACTIVE)
+  creatorId   String?
+  creator     Creator?      @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   createdAt   DateTime      @default(now())
   lastActive  DateTime      @updatedAt
   metadata    Json?
+  conversation Conversation?
+
+  @@index([creatorId, status, lastActive])
 }
 
 enum SessionStatus {
@@ -55,6 +164,8 @@ model Task {
   assignedAgent   Agent?          @relation("AssignedAgent", fields: [assignedAgentId], references: [id])
   createdById     String
   createdBy       Agent           @relation("CreatedBy", fields: [createdById], references: [id])
+  creatorId      String?
+  creator        Creator?        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   parentTaskId    String?
   parentTask      Task?           @relation("SubTasks", fields: [parentTaskId], references: [id])
   subTasks        Task[]          @relation("SubTasks")
@@ -65,6 +176,8 @@ model Task {
   completedAt     DateTime?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
+
+  @@index([creatorId, status, updatedAt])
 }
 
 model Message {
@@ -82,6 +195,8 @@ model Message {
 
 model Conversation {
   id              String          @id @default(cuid())
+  sessionId       String?         @unique
+  session         Session?        @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
   title           String?
   participants    String[]
   status          ConversationStatus @default(ACTIVE)
@@ -97,6 +212,10 @@ model ActivityLog {
   eventType       String
   payload         Json
   timestamp       DateTime        @default(now())
+  creatorId       String?
+  creator         Creator?        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([creatorId, timestamp])
 }
 
 model Project {
@@ -106,9 +225,13 @@ model Project {
   repoUrl         String?
   status          ProjectStatus   @default(ACTIVE)
   tasks           Task[]
+  creatorId       String?
+  creator         Creator?        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   agentsAssigned  String[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
+
+  @@index([creatorId, status, updatedAt])
 }
 
 model AgentOverride {

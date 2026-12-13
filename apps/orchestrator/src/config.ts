@@ -40,12 +40,26 @@ const envSchema = z.object({
   AICOMP_TOKEN_BUDGET_DAILY: z.coerce.number().default(1_000_000),
   AICOMP_ORCHESTRATOR_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   AICOMP_HOOK_SECRET: z.string().min(32).optional(),
-  AICOMP_ACCESS_TOKEN: z.string().min(16).optional(),
+  AICOMP_AUTH_SECRET: z.string().min(32),
+  AICOMP_WEB_ORIGIN: z.string().url().optional(),
+  AICOMP_ALLOW_PUBLIC_REGISTRATION: z.enum(['true', 'false']).default('false'),
+  AICOMP_CREATOR_BOOTSTRAP_TOKEN: z.string().min(32).optional(),
 });
 
 export type Config = z.infer<typeof envSchema>;
 
+/**
+ * A missing access token is tolerated for private local development only.
+ * Public deployments must not silently expose an unauthenticated WebSocket.
+ */
+export function assertAuthSecret(env: NodeJS.ProcessEnv = process.env): void {
+  if (!env.AICOMP_AUTH_SECRET || env.AICOMP_AUTH_SECRET.length < 32) {
+    throw new Error('AICOMP_AUTH_SECRET with at least 32 characters is required');
+  }
+}
+
 export function loadConfig(): Config {
+  assertAuthSecret();
   const result = envSchema.safeParse(process.env);
   if (!result.success) {
     console.error('Invalid environment variables:', result.error.format());
