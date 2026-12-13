@@ -12,7 +12,7 @@ Creator Security is the P0 system invariant. All creator-scoped work must authen
 - Opaque 48-byte refresh tokens, stored only as SHA-256 hashes and rotated on refresh.
 - HttpOnly, SameSite=Lax refresh cookie scoped to /auth.
 - Registration, login, refresh, logout, and current-account endpoints.
-- In-memory login/register attempt throttling.
+- Atomic Redis-backed login/register/MFA throttling shared across Orchestrator instances; in-memory fallback is limited to isolated unit tests.
 - Creator permissions with default-deny checks for ungranted permissions.
 - Creator security audit records that deliberately omit passwords and tokens.
 - Creator emergency-stop state; active sessions owned by the creator are stopped when the control is activated. Emergency Stop bypasses provider-send queues, persists STOPPED before shutdown, and bounds provider close attempts to five seconds.
