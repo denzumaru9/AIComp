@@ -157,8 +157,9 @@ BATASAN KEAMANAN DAN OTORISASI
   sebelum diverifikasi.
 - Pertahankan prinsip least privilege, isolasi Creator, audit trail,
   persetujuan pengguna, dan Emergency Stop.
-- TinyFish tidak digunakan untuk browser control sampai pengguna
-  secara eksplisit mengizinkan kembali.
+- TinyFish boleh digunakan untuk workflow yang diizinkan, tetapi JANGAN
+  gunakan WebView. Jika suatu langkah memerlukan WebView, hentikan bagian itu
+  dan minta pengguna menentukan langkah alternatif.
 
 CATATAN OPERASIONAL
 -------------------
