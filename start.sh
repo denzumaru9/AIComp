@@ -106,6 +106,11 @@ ROOT_WORKER_ENABLED="$(dotenv_value .env AICOMP_BACKGROUND_WORKER_ENABLED)"
 ORCHESTRATOR_WORKER_ENABLED="$(dotenv_value apps/orchestrator/.env AICOMP_BACKGROUND_WORKER_ENABLED)"
 ROOT_WORKER_ENABLED="${ROOT_WORKER_ENABLED:-true}"
 ORCHESTRATOR_WORKER_ENABLED="${ORCHESTRATOR_WORKER_ENABLED:-true}"
+ORCHESTRATOR_PORT="$(dotenv_value .env AICOMP_ORCHESTRATOR_PORT)"
+ORCHESTRATOR_PORT="${ORCHESTRATOR_PORT:-4000}"
+[[ "$ORCHESTRATOR_PORT" =~ ^[0-9]{1,5}$ ]] || fail "AICOMP_ORCHESTRATOR_PORT harus berupa angka antara 1 dan 65535."
+ORCHESTRATOR_PORT=$((10#$ORCHESTRATOR_PORT))
+(( ORCHESTRATOR_PORT >= 1 && ORCHESTRATOR_PORT <= 65535 )) || fail "AICOMP_ORCHESTRATOR_PORT harus berada antara 1 dan 65535."
 [[ "$ROOT_WORKER_ENABLED" == "$ORCHESTRATOR_WORKER_ENABLED" ]] || fail "AICOMP_BACKGROUND_WORKER_ENABLED root dan Orchestrator berbeda. Samakan agar mode worker yang diperiksa sama dengan mode yang dijalankan."
 [[ "$ROOT_WORKER_ENABLED" == "true" || "$ROOT_WORKER_ENABLED" == "false" ]] || fail "AICOMP_BACKGROUND_WORKER_ENABLED hanya boleh true atau false."
 
@@ -183,7 +188,7 @@ dashboard_ready=0
 worker_ready=0
 for attempt in $(seq 1 60); do
   kill -0 "$DEV_PID" 2>/dev/null || fail "Proses pnpm dev berhenti sebelum layanan siap. Periksa log di atas."
-  if [[ "$orchestrator_ready" -eq 0 ]] && curl --fail --silent --show-error --max-time 2 http://127.0.0.1:4000/health -o .aicomp-health.json 2>/dev/null; then
+  if [[ "$orchestrator_ready" -eq 0 ]] && curl --fail --silent --show-error --max-time 2 http://127.0.0.1:${ORCHESTRATOR_PORT}/health -o .aicomp-health.json 2>/dev/null; then
     if node -e 'const h=require("./.aicomp-health.json"); process.exit(h.status==="ok" ? 0 : 1)' 2>/dev/null; then
       orchestrator_ready=1
       log "Orchestrator health check berhasil."
@@ -194,12 +199,15 @@ for attempt in $(seq 1 60); do
     log "Dashboard HTTP check berhasil."
   fi
   if [[ "$ROOT_WORKER_ENABLED" == "true" ]]; then
-    worker_ready=1
+    if [[ "$worker_ready" -eq 0 ]] && node -e 'const h=require("./.aicomp-health.json"); process.exit(h.backgroundWorker==="embedded" && h.backgroundWorkerReady===true ? 0 : 1)' 2>/dev/null; then
+      worker_ready=1
+      log "Worker embedded berhasil melakukan polling database."
+    fi
   elif [[ "$worker_ready" -eq 0 ]]; then
     kill -0 "$WORKER_PID" 2>/dev/null || fail "Worker terpisah berhenti saat startup. Periksa .aicomp-worker.log."
-    if grep -q 'Background task worker started:' .aicomp-worker.log 2>/dev/null; then
+    if grep -q 'Background task worker ready:' .aicomp-worker.log 2>/dev/null; then
       worker_ready=1
-      log "Worker terpisah berhasil dimulai."
+      log "Worker terpisah berhasil melakukan polling database."
     fi
   fi
   if [[ "$orchestrator_ready" -eq 1 && "$dashboard_ready" -eq 1 && "$worker_ready" -eq 1 ]]; then
