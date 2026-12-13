@@ -107,6 +107,14 @@ export class KnowledgeService {
       if (existing) {
         const existingRecord = existing.source.records[0];
         if (existing.requestHash === requestHash && existingRecord) {
+          await tx.securityAuditLog.create({
+            data: {
+              creatorId,
+              action: 'knowledge.ingestion.replay',
+              outcome: 'success',
+              metadata: { sourceId: existing.source.id, recordId: existingRecord.id },
+            },
+          });
           return { source: existing.source, record: existingRecord, replayed: true };
         }
         throw new AuthError('Idempotency-Key has already been used for another request', 409);
