@@ -34,12 +34,6 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
     throw new AuthError('Request body must be a JSON object', 400);
   }
 }
-
-function decodePathSegment(value: string): string {
-  try { return decodeURIComponent(value); }
-  catch { throw new AuthError('Invalid URL path encoding', 400); }
-}
-
 function bearer(req: IncomingMessage): string {
   const value = req.headers.authorization ?? '';
   return value.startsWith('Bearer ') ? value.slice(7) : '';
@@ -89,25 +83,42 @@ export function createCreatorIntelligenceHandler(
       if (isBackgroundTaskRoute) {
         await auth.requirePermission(identity.creatorId, 'background_task', isRead ? 'read' : 'manage');
       }
+      const isOpportunityRoute = path === '/creator/opportunities'
+        || /^\/creator\/opportunities\/[^/]+(?:\/review)?$/.test(path)
+        || path === '/creator/opportunities/compare';
+      const opportunityMutation = (path === '/creator/opportunities' && method === 'POST')
+        || (/^\/creator\/opportunities\/[^/]+\/review$/.test(path) && method === 'PATCH')
+        || (/^\/creator\/opportunities\/[^/]+$/.test(path) && method === 'DELETE');
       const isMarketingDraftRoute = path === '/creator/marketing-drafts'
         || /^\/creator\/marketing-drafts\/[^/]+(?:\/review)?$/.test(path)
         || /^\/creator\/product-service-blueprints\/[^/]+\/marketing-drafts$/.test(path);
       if (isMarketingDraftRoute) {
         await auth.requirePermission(identity.creatorId, 'marketing_draft', isRead ? 'read' : 'manage');
+        if (!isRead) await auth.assertNotEmergencyStopped(identity.creatorId);
       }
+      const isBlueprintMarketingCreate = /^\/creator\/product-service-blueprints\/[^/]+\/marketing-drafts$/.test(path);
+      const blueprintMutation = (path === '/creator/product-service-blueprints' && method === 'POST')
+        || (/^\/creator\/product-service-blueprints\/[^/]+\/review$/.test(path) && method === 'PATCH')
+        || (/^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path) && method === 'POST');
       const isBlueprintRoute = path === '/creator/product-service-blueprints'
         || /^\/creator\/product-service-blueprints\/[^/]+(?:\/review)?$/.test(path)
         || /^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path);
-      if (isBlueprintRoute) {
+      if (isBlueprintRoute || isBlueprintMarketingCreate) {
         await auth.requirePermission(
           identity.creatorId,
           'product_service_blueprint',
-          isRead ? 'read' : 'manage',
+          isBlueprintMarketingCreate || isRead ? 'read' : 'manage',
         );
       }
-      if (!path.startsWith('/creator/integrations/')) {
+      if (isOpportunityRoute) {
+        await auth.requirePermission(identity.creatorId, 'opportunity', isRead ? 'read' : 'manage');
+      }
+      // Dedicated feature permissions are sufficient for these scoped resources.
+      // Do not additionally require the broad creator_context permission.
+      if (!path.startsWith('/creator/integrations/') && !isMarketingDraftRoute && !isBlueprintRoute && !isOpportunityRoute && !isBackgroundTaskRoute) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
+      if (opportunityMutation || blueprintMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
 
       if (path === '/creator/background-tasks/summary' && method === 'GET') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
@@ -130,7 +141,7 @@ export function createCreatorIntelligenceHandler(
       const backgroundTaskAction = path.match(/^\/creator\/background-tasks\/([^/]+)\/(pause|resume|cancel)$/);
       if (backgroundTaskAction && method === 'POST') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
-        const id = decodePathSegment(backgroundTaskAction[1]!);
+        const id = decodeURIComponent(backgroundTaskAction[1]!);
         const action = backgroundTaskAction[2];
         const task = action === 'pause' ? await backgroundTasks.pause(identity.creatorId, id)
           : action === 'resume' ? await backgroundTasks.resume(identity.creatorId, id)
@@ -141,7 +152,7 @@ export function createCreatorIntelligenceHandler(
       const backgroundTaskItem = path.match(/^\/creator\/background-tasks\/([^/]+)$/);
       if (backgroundTaskItem && method === 'GET') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
-        send(res, 200, { task: await backgroundTasks.get(identity.creatorId, decodePathSegment(backgroundTaskItem[1]!)) });
+        send(res, 200, { task: await backgroundTasks.get(identity.creatorId, decodeURIComponent(backgroundTaskItem[1]!)) });
         return true;
       }
 

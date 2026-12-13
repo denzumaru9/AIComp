@@ -4,7 +4,7 @@
 Design only. This document does not claim that a scheduler, queue, worker, notification service, or persistent task runtime has been implemented.
 
 ## Goal
-Allow Jarvis to continue explicitly authorized, bounded work when the dashboard or mobile app is closed. The user must be able to inspect, pause, resume, cancel, and revoke tasks independently of the dashboard session.
+Allow Encep to continue explicitly authorized, bounded work when the dashboard or mobile app is closed. The user must be able to inspect, pause, resume, cancel, and revoke tasks independently of the dashboard session.
 
 ## Core architecture
 1. **Task API** — authenticates the Creator, validates task type and payload, checks permissions, records explicit consent and limits, and creates a durable task.
@@ -94,3 +94,9 @@ Every transition must be validated and audited. Terminal tasks cannot silently r
 
 ## Roadmap placement
 This is a cross-cutting runtime capability. The first durable task/worker foundation belongs with Phase 11 Business Automation Engine; recurring personal-assistant workflows connect to Phase 21; user-facing controls and proactive notifications connect to Phases 29–30. Voice and device control must use the same policy gateway and are not implicitly authorized by background execution.
+
+## Delivery boundary for the first Phase 11 slice
+
+This document describes the target architecture and long-term acceptance plan, not a promise that every listed subsystem ships in the first runtime increment. The first implementation slice is tracked separately in PR #14 and is deliberately bounded to a durable task store, Creator-scoped control API, one allowlisted read-only `SYSTEM_HEALTH_CHECK` handler, worker leases/heartbeat/fencing, bounded retries, permission and Emergency Stop rechecks, audit records, and graceful shutdown.
+
+Recurring schedules, notification delivery, quotas/billing, external metrics, arbitrary/additional handlers, checkpoints for long-running workflows, and production gateway/deployment work remain deferred until separately scoped and reviewed. Passing the first-slice CI does not satisfy the full target architecture acceptance criteria above. PR #14 must not be represented as delivering the complete architecture in this document.

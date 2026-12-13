@@ -16,6 +16,7 @@ function database() {
     opportunityEvidenceReference: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     evidenceReference: { findMany: vi.fn().mockResolvedValue([{ id: 'evidence-a' }, { id: 'evidence-b' }, { id: 'evidence-c' }]) },
     securityAuditLog: { create: vi.fn().mockResolvedValue({}) },
+    creatorSafetyState: { findUnique: vi.fn().mockResolvedValue({ emergencyStopped: false }) },
   };
   db.$transaction = vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback(db));
   return db;
@@ -197,4 +198,34 @@ describe('OpportunityService', () => {
       data: expect.objectContaining({ creatorId: 'creator-a', action: 'opportunity.delete' }),
     }));
   });
+
+  it('blocks opportunity creation inside the transaction when emergency stop is active', async () => {
+    const db = database();
+    db.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.create('creator-a', input)).rejects.toMatchObject({ statusCode: 423 });
+    expect(db.evidenceReference.findMany).not.toHaveBeenCalled();
+    expect(db.opportunityRecord.create).not.toHaveBeenCalled();
+    expect(db.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('blocks opportunity review inside the transaction when emergency stop is active', async () => {
+    const db = database();
+    db.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.review('creator-a', 'record-a', { status: 'REVIEWED' }))
+      .rejects.toMatchObject({ statusCode: 423 });
+    expect(db.opportunityRecord.updateMany).not.toHaveBeenCalled();
+    expect(db.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('blocks opportunity deletion inside the transaction when emergency stop is active', async () => {
+    const db = database();
+    db.creatorSafetyState.findUnique.mockResolvedValueOnce({ emergencyStopped: true });
+    const service = new OpportunityService(db as unknown as PrismaClient);
+    await expect(service.delete('creator-a', 'record-a')).rejects.toMatchObject({ statusCode: 423 });
+    expect(db.opportunityRecord.deleteMany).not.toHaveBeenCalled();
+    expect(db.securityAuditLog.create).not.toHaveBeenCalled();
+  });
+
 });
