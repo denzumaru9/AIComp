@@ -3,6 +3,22 @@ import type { PrismaClient } from '@prisma/client';
 import { BackgroundTaskWorker } from './background-task-worker.js';
 
 describe('BackgroundTaskWorker', () => {
+  it('reports readiness only after a successful database polling cycle', async () => {
+    const db = {
+      backgroundTask: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    };
+    const worker = new BackgroundTaskWorker(db as unknown as PrismaClient, 'worker-readiness');
+
+    expect(worker.isReady()).toBe(false);
+    worker.start();
+    await vi.waitFor(() => expect(worker.isReady()).toBe(true));
+    await worker.stop();
+    expect(worker.isReady()).toBe(false);
+  });
+
   it('claims and completes with atomic audit records and a current fencing token', async () => {
     const task = {
       id: 'task-a', creatorId: 'creator-a', type: 'SYSTEM_HEALTH_CHECK', status: 'RUNNING',
