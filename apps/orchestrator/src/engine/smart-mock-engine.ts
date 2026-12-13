@@ -1,71 +1,36 @@
 import type { AgentEvent } from '@aicomp/shared';
 import type { AgentEventCallback } from '../adapters/adapter.js';
-import { AGENT_CONFIGS, AGENT_ROLE_MAP, generateEventId, generateRunId } from '@aicomp/shared';
+import { AGENT_ROLE_MAP, generateEventId, generateRunId } from '@aicomp/shared';
+import { IntentParser } from './intent-parser.js';
+import { ContextManager } from './context-manager.js';
+import { KnowledgeRegistry } from './knowledge-registry.js';
+import { AgentRouter } from './agent-router.js';
+import { TaskPlanner } from './task-planner.js';
+import { RuleEngine } from './rule-engine.js';
+import { ResultAggregator } from './result-aggregator.js';
 
 export interface MockExecutionSummary {
   runId: string;
   selectedAgents: string[];
   simulatedSteps: number;
   disclaimer: string;
+  intentCategory?: string;
+  plan?: Array<{ id: string; assignedAgentId: string; dependsOn: string[] }>;
+  warnings?: string[];
 }
 
-const STOP_WORDS = new Set([
-  'yang', 'dan', 'atau', 'untuk', 'dengan', 'dari', 'pada', 'dalam', 'buat',
-  'tolong', 'saya', 'kami', 'kita', 'the', 'and', 'for', 'with', 'from',
-  'this', 'that', 'your', 'you', 'please', 'complete', 'lengkap',
-]);
-
-function words(value: string): string[] {
-  return value.toLowerCase().match(/[a-z0-9+#.-]{2,}/g)?.filter((word) => !STOP_WORDS.has(word)) ?? [];
-}
-
-/**
- * Deterministic, local-only workflow simulator. It does not call an AI service,
- * execute tools, edit files, or claim that simulated work is a real deliverable.
- */
 export class SmartMockEngine {
+  private readonly parser = new IntentParser();
+  private readonly context = new ContextManager();
+  private readonly knowledge = new KnowledgeRegistry();
+  private readonly router = new AgentRouter(this.knowledge);
+  private readonly planner = new TaskPlanner();
+  private readonly rules = new RuleEngine();
+  private readonly aggregator = new ResultAggregator();
+
   selectSpecialists(prompt: string, targetAgent?: string, limit = 4): string[] {
-    const available = AGENT_CONFIGS.filter((agent) => agent.id !== 'cea');
-    if (targetAgent && targetAgent !== 'cea') {
-      const selected = available.find((agent) => agent.id === targetAgent);
-      if (selected) return [selected.id, ...(selected.id === 'qa-tester' ? [] : ['qa-tester'])].slice(0, limit);
-    }
-
-    const promptWords = new Set(words(prompt));
-    const specialistHints: Array<{ pattern: RegExp; ids: string[] }> = [
-      { pattern: /keamanan|security|vulnerability|kerentanan|penetration|owasp/i, ids: ['security-engineer', 'code-review-engineer'] },
-      { pattern: /beban|load test|stress test|performa|performance|throughput/i, ids: ['load-tester', 'sre-engineer'] },
-      { pattern: /database|basis data|postgres|sql|prisma|query/i, ids: ['dba-engineer', 'backend-engineer'] },
-      { pattern: /frontend|antarmuka|tampilan|ui|ux|desain|design/i, ids: ['frontend-engineer', 'ux-designer'] },
-      { pattern: /backend|api|server|endpoint/i, ids: ['backend-engineer', 'infra-engineer'] },
-      { pattern: /android|mobile|ios|aplikasi mobile/i, ids: ['app-developer', 'ux-designer'] },
-      { pattern: /otomatis|automation|e2e|end.to.end|pengujian|testing|test/i, ids: ['automation-qa-tester', 'qa-tester'] },
-      { pattern: /website|web app|toko online|e.commerce|aplikasi|platform/i, ids: ['technical-architect', 'frontend-engineer', 'backend-engineer'] },
-      { pattern: /cloud|infrastruktur|infrastructure|deploy|deployment|ci.cd/i, ids: ['infra-engineer', 'devops-engineer', 'sre-engineer'] },
-    ];
-    const hintedIds = new Set(specialistHints.filter((hint) => hint.pattern.test(prompt)).flatMap((hint) => hint.ids));
-    const scored = available.map((agent) => {
-      const searchable = [
-        agent.name,
-        agent.role,
-        ...agent.capabilities.domains,
-        ...(agent.capabilities.languages ?? []),
-        ...(agent.capabilities.frameworks ?? []),
-        ...agent.core_responsibilities,
-      ].join(' ');
-      const score = words(searchable).reduce((total, word) => total + (promptWords.has(word) ? 1 : 0), 0);
-      return { id: agent.id, score: score + (hintedIds.has(agent.id) ? 10 : 0) };
-    }).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-
-    const broadTask = /website|web app|aplikasi|application|platform|sistem|system|project|proyek|build|buat|develop|kembangkan|audit|test|pengujian|server|database|api|code|kode/i.test(prompt);
-    const chosen = [...hintedIds].slice(0, Math.max(1, limit - 1));
-    for (const item of scored) {
-      if (chosen.length >= Math.max(1, limit - 1)) break;
-      if (item.score > 0 && !chosen.includes(item.id)) chosen.push(item.id);
-    }
-    if (broadTask && chosen.length < 2) chosen.push('technical-architect', 'backend-engineer');
-    if (!chosen.includes('qa-tester')) chosen.push('qa-tester');
-    return [...new Set(chosen)].slice(0, limit);
+    const intent = this.parser.parse(prompt);
+    return this.router.route(intent, targetAgent, limit).agentIds;
   }
 
   async execute(
@@ -75,63 +40,81 @@ export class SmartMockEngine {
     targetAgent?: string,
   ): Promise<MockExecutionSummary> {
     const runId = generateRunId();
-    const selectedAgents = this.selectSpecialists(prompt, targetAgent);
+    const parsedIntent = this.parser.parse(prompt);
+    const priorContext = this.context.get(sessionId);
+    const isFollowUp = /^(lanjut|lanjutkan|teruskan|perbaiki itu|kembangkan itu|bagaimana dengan itu|buat lebih baik|continue|go on|improve it)\b/i.test(parsedIntent.normalized);
+    const intent: typeof parsedIntent = isFollowUp && parsedIntent.category === 'general' && priorContext.lastCategory
+      ? { ...parsedIntent, category: priorContext.lastCategory }
+      : parsedIntent;
+    const previousAgents = priorContext.turns[priorContext.turns.length - 1]?.selectedAgents
+      .filter((agentId) => this.knowledge.has(agentId)) ?? [];
+    const routing = isFollowUp && !targetAgent && previousAgents.length > 0
+      ? { agentIds: previousAgents.slice(0, 4), scores: {}, rationale: ['Melanjutkan spesialis dari konteks sesi sebelumnya.'] }
+      : this.router.route(intent, targetAgent);
+    const plan = this.planner.create(intent, routing);
+    const validation = this.rules.validate(plan);
     let seq = 0;
 
     const emit = async (agentId: string, stream: AgentEvent['stream'], data: AgentEvent['data']) => {
       const event: AgentEvent = {
-        id: generateEventId(),
-        agentId,
-        runId,
-        seq: ++seq,
-        stream,
-        timestamp: Date.now(),
-        data,
-        sessionKey: sessionId,
+        id: generateEventId(), agentId, runId, seq: ++seq, stream,
+        timestamp: Date.now(), data, sessionKey: sessionId,
       };
       await onEvent(event);
     };
 
     await emit('cea', 'lifecycle', { phase: 'thinking' });
     await emit('cea', 'assistant', {
-      text: `**[SIMULASI MOCK] Analisis instruksi**\n\nPermintaan: ${prompt}\n\nSaya akan mengoordinasikan ${selectedAgents.length} spesialis: ${selectedAgents.join(', ')}. Semua aktivitas berikut adalah simulasi lokal; tidak ada AI eksternal yang dipanggil dan tidak ada file yang dibuat atau diubah.`,
+      text: `**[SIMULASI MOCK] Analisis CEA**\n\nKategori: ${intent.category}\nTujuan: ${intent.goals.join(', ')}\nKonteks sesi: ${priorContext.turns.length} instruksi sebelumnya.\n\n${validation.allowed
+        ? `Rencana berisi ${plan.tasks.length} tugas untuk: ${routing.agentIds.join(', ')}.`
+        : `Rencana dihentikan: ${validation.reason}`}\n\nTidak ada AI eksternal atau tool yang dijalankan.`,
     });
 
-    for (const agentId of selectedAgents) {
-      const meta = AGENT_ROLE_MAP.get(agentId);
-      const label = meta?.name ?? agentId;
-      const collaborationId = `mock-${runId}-${agentId}`;
-
-      await emit(agentId, 'lifecycle', { phase: 'start' });
-      await emit('cea', 'collaboration', {
-        phase: 'start',
-        collaborationId,
-        type: 'parallel',
-        topic: `Simulasi tugas: ${label}`,
-        participants: ['cea', agentId],
-      });
-      await emit(agentId, 'assistant', {
-        text: `**${label} — simulasi analisis**\n\nSaya menerima instruksi dan meninjau aspek pekerjaan sesuai spesialisasi ${meta?.role ?? 'spesialis'}.`,
-      });
-      await emit(agentId, 'tool', { tool: 'mock.analysis', phase: 'start' });
-      await emit(agentId, 'tool', { tool: 'mock.analysis', phase: 'end' });
-      await emit(agentId, 'assistant', {
-        text: `Hasil simulasi ${label}: ruang lingkup telah ditinjau, dependensi utama telah diidentifikasi, dan rekomendasi awal disiapkan untuk CEA. Ini bukan hasil implementasi atau pengujian nyata.`,
-      });
-      await emit(agentId, 'lifecycle', { phase: 'end' });
-      await emit('cea', 'collaboration', { phase: 'end', collaborationId, participants: ['cea', agentId] });
+    if (!validation.allowed) {
+      await emit('cea', 'error', { error: validation.reason ?? 'Rencana tidak valid.' });
+      await emit('cea', 'lifecycle', { phase: 'end' });
+      return { runId, selectedAgents: [], simulatedSteps: 0, disclaimer: 'Rencana ditolak oleh RuleEngine.',
+        intentCategory: intent.category, plan: [], warnings: validation.warnings };
     }
 
+    for (const task of plan.tasks) {
+      const meta = AGENT_ROLE_MAP.get(task.assignedAgentId);
+      const label = meta?.name ?? task.assignedAgentId;
+      const collaborationId = `mock-${runId}-${task.assignedAgentId}`;
+      await emit(task.assignedAgentId, 'lifecycle', { phase: 'start', taskId: task.id });
+      await emit('cea', 'collaboration', {
+        phase: 'start', collaborationId, type: 'sequential',
+        topic: task.title, participants: ['cea', task.assignedAgentId],
+      });
+      await emit(task.assignedAgentId, 'assistant', {
+        text: `**${label} — simulasi tugas ${task.id}**\n\n${task.description}\n\nKriteria: ${task.acceptanceCriteria.join(' ')}`,
+      });
+      await emit(task.assignedAgentId, 'tool', { tool: 'mock.rule-evaluation', phase: 'start' });
+      await emit(task.assignedAgentId, 'tool', { tool: 'mock.rule-evaluation', phase: 'end' });
+      await emit(task.assignedAgentId, 'assistant', {
+        text: `Hasil simulasi: ${task.title}. Belum ada implementasi atau pemeriksaan nyata.`,
+      });
+      await emit(task.assignedAgentId, 'lifecycle', { phase: 'end', taskId: task.id });
+      await emit('cea', 'collaboration', { phase: 'end', collaborationId, participants: ['cea', task.assignedAgentId] });
+    }
+
+    const aggregated = this.aggregator.aggregate(plan.tasks, validation.warnings);
     await emit('cea', 'assistant', {
-      text: `## Laporan CEA — Simulasi selesai\n\n- **Status:** Simulasi selesai\n- **Spesialis yang dilibatkan:** ${selectedAgents.join(', ')}\n- **Langkah simulasi:** ${selectedAgents.length}\n- **Hasil:** Alur analisis dan koordinasi berhasil disimulasikan.\n- **Batasan:** Mock belum menjalankan kode, mengakses internet, membuat/mengubah file, atau memverifikasi aplikasi.\n\nUntuk menghasilkan deliverable nyata, sistem memerlukan execution tools yang terisolasi dan pemeriksaan QA nyata.`,
+      text: `## Laporan CEA — Simulasi\n\n- **Status:** ${aggregated.status}\n- **Kategori:** ${intent.category}\n- **Spesialis:** ${aggregated.selectedAgents.join(', ')}\n- **Tugas disimulasikan:** ${aggregated.results.length}\n- **Hasil:** ${aggregated.summary}\n- **Peringatan:** ${aggregated.warnings.join(' ') || 'Tidak ada.'}\n\n**Batasan:** ${aggregated.disclaimer}`,
     });
     await emit('cea', 'lifecycle', { phase: 'end' });
+    this.context.addTurn(sessionId, {
+      input: intent.original, category: intent.category,
+      selectedAgents: aggregated.selectedAgents, outcome: aggregated.status, timestamp: Date.now(),
+    });
 
     return {
-      runId,
-      selectedAgents,
-      simulatedSteps: selectedAgents.length,
-      disclaimer: 'Simulasi lokal saja; tidak ada panggilan AI atau eksekusi tools.',
+      runId, selectedAgents: aggregated.selectedAgents, simulatedSteps: plan.tasks.length,
+      disclaimer: aggregated.disclaimer, intentCategory: intent.category,
+      plan: plan.tasks.map(({ id, assignedAgentId, dependsOn }) => ({ id, assignedAgentId, dependsOn })),
+      warnings: aggregated.warnings,
     };
   }
+
+  clearSessionContext(sessionId: string): void { this.context.clear(sessionId); }
 }

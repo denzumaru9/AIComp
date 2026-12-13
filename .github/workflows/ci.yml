@@ -1,0 +1,108 @@
+name: AIComp CI
+
+on:
+  push:
+    branches: [main, "audit/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Keep only the newest verification for a branch/PR; obsolete queued runs waste runners.
+concurrency:
+  group: aicomp-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aicomp
+          POSTGRES_PASSWORD: aicomp_ci_password
+          POSTGRES_DB: aicomp_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aicomp -d aicomp_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://aicomp:aicomp_ci_password@localhost:5432/aicomp_ci
+      REDIS_URL: redis://localhost:6379
+      AICOMP_ADAPTER: mock
+      AICOMP_HOOK_SECRET: ci-hook-secret-0123456789abcdef0123456789abcdef
+      AICOMP_ACCESS_TOKEN: ci-access-token-0123456789
+      AICOMP_ORCHESTRATOR_PORT: 4000
+      NEXT_PUBLIC_ORCHESTRATOR_URL: http://localhost:4000
+      NEXT_PUBLIC_AICOMP_ACCESS_TOKEN: ci-access-token-0123456789
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Validate Prisma schema
+        run: pnpm --filter @aicomp/orchestrator exec prisma validate
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+      - name: Run orchestrator tests
+        run: pnpm --filter @aicomp/orchestrator test
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Apply database migrations
+        run: pnpm --filter @aicomp/orchestrator exec prisma migrate deploy
+
+      - name: Smoke-test orchestrator health endpoint
+        run: |
+          set -euo pipefail
+          pnpm --filter @aicomp/orchestrator start > /tmp/aicomp-orchestrator.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if response="$(curl --fail --silent http://127.0.0.1:4000/health)"; then
+              node -e '
+                const health = JSON.parse(process.argv[1]);
+                if (health.status !== "ok" || health.adapter !== "mock") {
+                  console.error("Unexpected health response:", health);
+                  process.exit(1);
+                }
+              ' "$response"
+              echo "Orchestrator health check passed in mock mode."
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/aicomp-orchestrator.log
+          exit 1

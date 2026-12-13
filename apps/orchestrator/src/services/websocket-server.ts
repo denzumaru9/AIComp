@@ -56,13 +56,8 @@ export class WebSocketServer {
     this.io.on('connection', async (socket) => {
       console.log(`[WS] Client connected: ${socket.id}`);
 
-      // Send recent event history on connect
-      try {
-        const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 50);
-        socket.emit('event:history', history);
-      } catch {
-        // Redis might not have stream yet
-      }
+      // Event history is sent only after the client joins a specific session room.
+      // Never replay the global stream to every connected client.
 
       // Send current agent statuses from DB so the UI is immediately up-to-date
       if (this.db) {
@@ -111,9 +106,6 @@ export class WebSocketServer {
         }
         console.log(`[WS] Chat message (session: ${data.sessionId ?? 'new'}, project: ${data.projectName ?? 'default'}): ${data.content.slice(0, 80)}`);
 
-        // Broadcast user message to all clients immediately
-        this.io.emit('chat:user-message', data);
-
         if (!this.sessionGateway) {
           socket.emit('chat:error', { message: 'Session gateway not available' });
           return;
@@ -121,14 +113,23 @@ export class WebSocketServer {
 
         try {
           if (data.sessionId) {
-            // Send to existing session
+            if (!(await this.sessionGateway.hasStoredSession(data.sessionId))) {
+              socket.emit('chat:error', { message: 'Session not found or stopped' });
+              return;
+            }
+            await socket.join(`session:${data.sessionId}`);
+            socket.to(`session:${data.sessionId}`).emit('chat:user-message', data);
             await this.sessionGateway.sendMessage(data.sessionId, data.content, data.targetAgent);
           } else {
-  // Create a new session
-  const projectName = data.projectName ?? 'default';
-  const sessionId = await this.sessionGateway.createSession(projectName, data.content, data.targetAgent);
-  socket.emit('session:created', { sessionId, projectName });
-}
+            const projectName = data.projectName ?? 'default';
+            const sessionId = await this.sessionGateway.createSession(projectName, data.content, data.targetAgent);
+            await socket.join(`session:${sessionId}`);
+            socket.emit('session:created', { sessionId, projectName });
+            socket.to(`session:${sessionId}`).emit('chat:user-message', { ...data, sessionId });
+            const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 500);
+            socket.emit('event:history', history.filter((event) => event.sessionKey === sessionId));
+          socket.emit('session:history', { sessionId, messages: await this.sessionGateway.getSessionMessages(sessionId) });
+          }
         } catch (err) {
           console.error('[WS] Error routing message:', err);
           socket.emit('chat:error', { message: 'Failed to process message' });
@@ -147,7 +148,11 @@ export class WebSocketServer {
         }
         try {
           const sessionId = await this.sessionGateway.createSession(data.projectName, data.message ?? 'Hello');
+          await socket.join(`session:${sessionId}`);
           socket.emit('session:created', { sessionId, projectName: data.projectName });
+          const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 500);
+          socket.emit('event:history', history.filter((event) => event.sessionKey === sessionId));
+          socket.emit('session:history', { sessionId, messages: await this.sessionGateway.getSessionMessages(sessionId) });
         } catch (err) {
           console.error('[WS] Error creating session:', err);
           socket.emit('chat:error', { message: 'Failed to create session' });
@@ -165,7 +170,14 @@ export class WebSocketServer {
         }
         try {
           if (await this.sessionGateway.hasStoredSession(data.sessionId)) {
+            for (const room of socket.rooms) {
+              if (room.startsWith('session:')) await socket.leave(room);
+            }
+            await socket.join(`session:${data.sessionId}`);
             socket.emit('session:switched', { sessionId: data.sessionId });
+            const history = await this.eventBus.getHistory(REDIS_STREAMS.EVENTS, '0', 500);
+            socket.emit('event:history', history.filter((event) => event.sessionKey === data.sessionId));
+            socket.emit('session:history', { sessionId: data.sessionId, messages: await this.sessionGateway.getSessionMessages(data.sessionId) });
           } else {
             socket.emit('chat:error', { message: `Session ${data.sessionId} not found` });
           }
@@ -217,7 +229,12 @@ export class WebSocketServer {
 
     // Subscribe to Redis events and relay to all connected clients
     this.eventBus.subscribe(REDIS_CHANNELS.EVENTS, (event: AgentEvent) => {
-      this.io.emit('agent:event', event);
+      if (event.sessionKey) {
+        this.io.to(`session:${event.sessionKey}`).emit('agent:event', event);
+      } else {
+        // Session-less system events remain visible globally; session work must carry sessionKey.
+        this.io.emit('agent:event', event);
+      }
     }).catch((error) => {
       console.error('[WS] Failed to subscribe to Redis events:', error);
     });

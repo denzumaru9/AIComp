@@ -166,6 +166,7 @@ interface AgentStore {
   // Session actions
   switchSession: (sessionId: string) => void;
   createSessionState: (sessionId: string, projectName: string) => void;
+  setSessionMessages: (sessionId: string, messages: ChatMessage[]) => void;
   handleSessionEvent: (event: SessionEventPayload) => void;
 
   // Baby agent actions
@@ -504,6 +505,18 @@ export const useAgentStore = create<AgentStore>()(
           lastActive: now,
         });
         if (!state.activeSessionId) state.activeSessionId = sessionId;
+      });
+    },
+
+    setSessionMessages: (sessionId, messages) => {
+      set((state) => {
+        const session = state.sessions.get(sessionId);
+        if (!session) return;
+        session.messages = messages;
+        session.lastActive = Date.now();
+        if (state.activeSessionId === sessionId) {
+          state.messages = [...messages];
+        }
       });
     },
 
