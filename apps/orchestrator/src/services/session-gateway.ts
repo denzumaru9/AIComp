@@ -111,7 +111,38 @@ export class SessionGateway {
     resumeSessionId?: string,
     targetAgent?: string,
   ): Promise<string> {
-    const onEvent = async (event: AgentEvent) => this.eventBus.publish(event);
+    let conversationId: string | null = null;
+    let conversationReady = false;
+    const pendingAssistantEvents: AgentEvent[] = [];
+
+    const persistAssistantEvent = async (event: AgentEvent) => {
+      if (!conversationId || event.stream !== 'assistant' || typeof event.data.text !== 'string' || !event.data.text.trim()) return;
+      await this.db.message.create({
+        data: {
+          conversationId,
+          senderType: 'AGENT',
+          content: event.data.text,
+          messageType: 'CHAT',
+          metadata: {
+            agentId: event.agentId,
+            eventId: event.id,
+            runId: event.runId,
+            sessionKey: event.sessionKey ?? resumeSessionId ?? null,
+          },
+        },
+      });
+    };
+
+    const onEvent = async (event: AgentEvent) => {
+      if (!event.sessionKey && resumeSessionId) event.sessionKey = resumeSessionId;
+      await this.eventBus.publish(event);
+      if (event.stream !== 'assistant' || typeof event.data.text !== 'string') return;
+      if (!conversationReady) {
+        pendingAssistantEvents.push(event);
+        return;
+      }
+      await persistAssistantEvent(event);
+    };
     const routedPrompt = targetAgent && targetAgent !== 'cea'
       ? `[Owner selected specialist: ${targetAgent}. Focus this request on that specialist's responsibilities.]\n\n${initialPrompt}`
       : initialPrompt;
@@ -135,6 +166,28 @@ export class SessionGateway {
         update: { projectName, status: 'ACTIVE' },
         create: { projectName, sessionId, status: 'ACTIVE' },
       });
+      const conversation = await this.db.conversation.upsert({
+        where: { sessionId },
+        update: { title: projectName },
+        create: { sessionId, title: projectName, participants: [] },
+      });
+      conversationId = conversation.id;
+      if (initialPrompt.trim()) {
+        await this.db.message.create({
+          data: {
+            conversationId,
+            senderType: 'USER',
+            content: initialPrompt,
+            messageType: 'CHAT',
+          },
+        });
+      }
+      conversationReady = true;
+      for (const event of pendingAssistantEvents) {
+        event.sessionKey ??= sessionId;
+        await persistAssistantEvent(event);
+      }
+      pendingAssistantEvents.length = 0;
     } catch (error) {
       this.sessions.delete(sessionId);
       await handle.close().catch(() => undefined);
@@ -152,7 +205,37 @@ export class SessionGateway {
       this.clearIdleTimer(sessionId);
       active.inFlight += 1;
       try {
-        await active.handle.send(message, targetAgent);
+        const conversation = await this.db.conversation.findUnique({
+          where: { sessionId },
+          select: { id: true },
+        });
+        if (conversation) {
+          await this.db.message.create({
+            data: {
+              conversationId: conversation.id,
+              senderType: 'USER',
+              content: message,
+              messageType: 'CHAT',
+            },
+          });
+        }
+
+        try {
+          await active.handle.send(message, targetAgent);
+        } catch (error) {
+          // A failed send usually means the provider process is no longer usable.
+          // Release the stale handle and make the persisted session resumable.
+          this.clearIdleTimer(sessionId);
+          if (this.sessions.get(sessionId) === active) {
+            this.sessions.delete(sessionId);
+            await active.handle.close().catch(() => undefined);
+            await this.db.session.updateMany({
+              where: { sessionId, status: 'ACTIVE' },
+              data: { status: 'IDLE' },
+            });
+          }
+          throw error;
+        }
       } finally {
         active.inFlight = Math.max(0, active.inFlight - 1);
         if (active.inFlight === 0 && this.sessions.get(sessionId) === active) {
@@ -168,6 +251,25 @@ export class SessionGateway {
       throw new Error(`Session is not available: ${sessionId}`);
     }
     await this.openSession(saved.projectName, message, sessionId, targetAgent);
+  }
+
+  async getSessionMessages(sessionId: string): Promise<Array<{
+    id: string;
+    senderType: string;
+    content: string;
+    createdAt: Date;
+    metadata: unknown;
+  }>> {
+    const conversation = await this.db.conversation.findUnique({
+      where: { sessionId },
+      select: {
+        messages: {
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, senderType: true, content: true, createdAt: true, metadata: true },
+        },
+      },
+    });
+    return conversation?.messages ?? [];
   }
 
   async listSessions(): Promise<Array<{ sessionId: string; projectName: string; status: string }>> {
@@ -194,19 +296,37 @@ export class SessionGateway {
   async stopSession(sessionId: string): Promise<void> {
     this.clearIdleTimer(sessionId);
     const active = this.sessions.get(sessionId);
+    let closeError: unknown;
+
     if (active) {
-      await active.handle.close();
-      this.sessions.delete(sessionId);
+      try {
+        await active.handle.close();
+      } catch (error) {
+        closeError = error;
+      } finally {
+        // Remove the in-memory session even when the provider fails to close.
+        // The persisted STOPPED state prevents accidental reuse after this point.
+        this.sessions.delete(sessionId);
+      }
+
       for (const agentId of active.activeAgents) {
         await this.db.agent.update({
           where: { configId: agentId },
           data: { status: 'IDLE', sessionId: null, taskId: null },
         }).catch(() => undefined);
-        await this.eventBus.publishStatus(agentId, 'IDLE');
+        await this.eventBus.publishStatus(agentId, 'IDLE').catch(() => undefined);
       }
     }
+
+    // Persist the terminal state regardless of provider shutdown outcome.
     await this.db.session.updateMany({ where: { sessionId }, data: { status: 'STOPPED' } });
     console.log(`[SessionGW] Session stopped: ${sessionId}`);
+
+    if (closeError) {
+      throw new Error(`Session ${sessionId} was marked STOPPED, but its adapter did not close cleanly`, {
+        cause: closeError,
+      });
+    }
   }
 
   async stopAll(): Promise<void> {
@@ -244,7 +364,15 @@ export class SessionGateway {
       return;
     }
     console.log(`[SessionGW] Hibernating session: ${sessionId}`);
-    await active.handle.close();
+    try {
+      await active.handle.close();
+    } catch (error) {
+      // Keep the live handle registered and retry after another idle interval.
+      this.resetIdleTimer(sessionId);
+      throw error;
+    }
+
+    if (this.sessions.get(sessionId) !== active) return;
     this.sessions.delete(sessionId);
     this.idleTimers.delete(sessionId);
     await this.db.session.updateMany({ where: { sessionId }, data: { status: 'IDLE' } });

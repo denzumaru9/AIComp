@@ -45,7 +45,18 @@ const envSchema = z.object({
 
 export type Config = z.infer<typeof envSchema>;
 
+/**
+ * A missing access token is tolerated for private local development only.
+ * Public deployments must not silently expose an unauthenticated WebSocket.
+ */
+export function assertWebSocketAccessToken(env: NodeJS.ProcessEnv = process.env): void {
+  if (env.NODE_ENV === 'production' && !env.AICOMP_ACCESS_TOKEN) {
+    throw new Error('AICOMP_ACCESS_TOKEN is required when NODE_ENV=production');
+  }
+}
+
 export function loadConfig(): Config {
+  assertWebSocketAccessToken();
   const result = envSchema.safeParse(process.env);
   if (!result.success) {
     console.error('Invalid environment variables:', result.error.format());
