@@ -1,6 +1,6 @@
 AICOMP — ROADMAP RESMI DAN PROGRAM ECEP
 ========================================
-Versi: 1.1
+Versi: 1.2
 Tanggal pencatatan: 2026-12-13
 Repositori: https://github.com/denzumaru9/AIComp
 Status dokumen: ROADMAP DAN SPESIFIKASI PROGRAM (bukan bukti implementasi)
