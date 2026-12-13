@@ -115,7 +115,7 @@ export function createCreatorIntelligenceHandler(
       }
       // Dedicated feature permissions are sufficient for these scoped resources.
       // Do not additionally require the broad creator_context permission.
-      if (!path.startsWith('/creator/integrations/') && !isMarketingDraftRoute && !isBlueprintRoute && !isOpportunityRoute && !isBackgroundTaskRoute) {
+      if (!path.startsWith('/creator/integrations/') && !isMarketingDraftRoute && !isBlueprintRoute && !isOpportunityRoute) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
       if (opportunityMutation || blueprintMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
