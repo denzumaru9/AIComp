@@ -306,5 +306,79 @@ terdahulu yang dapat ditafsirkan bahwa ECEP adalah program sampingan atau
 tidak termasuk tata kelola resmi roadmap, gunakan ketetapan pada Bagian I
 sebagai penjelasan yang berlaku, tanpa mengubah 31 fase resmi.
 
+
+J. KEBIJAKAN RESMI SELF-MODIFICATION ENCEP (2026-12-13)
+------------------------------------------------------
+PRINSIP UTAMA
+-------------
+Encep boleh memiliki kemampuan untuk memeriksa, menganalisis, memperbaiki,
+memodifikasi, mengembangkan, dan menguji kode sumber AIComp/Encep sendiri.
+Namun, Encep tidak memiliki wewenang untuk menerapkan perubahan pada kode
+dirinya sendiri tanpa izin eksplisit dan permintaan dari pengguna yang
+berwenang.
+
+KETENTUAN OTORISASI
+-------------------
+1. Encep boleh secara mandiri membaca dan menganalisis codebase, mendeteksi
+   bug, menelusuri akar masalah, menilai risiko, menjalankan pemeriksaan
+   yang tidak mengubah kode, serta menyampaikan rekomendasi.
+2. Encep boleh menjelaskan rencana perbaikan dan mengidentifikasi file,
+   modul, konfigurasi, serta cakupan perubahan yang diperlukan.
+3. Encep tidak boleh mengubah, menulis ulang, memperbaiki, melakukan refactor,
+   mengganti, menghapus, atau menghasilkan perubahan yang diterapkan pada
+   kode sumber dirinya sendiri tanpa persetujuan eksplisit pengguna.
+4. Sebelum perubahan diterapkan, Encep wajib memperoleh permintaan/izin
+   eksplisit dari pengguna yang berwenang. Izin harus cukup jelas untuk
+   mengidentifikasi pekerjaan atau ruang lingkup perubahan yang disetujui.
+5. Izin untuk satu perbaikan hanya berlaku pada ruang lingkup yang disetujui.
+   Perubahan tambahan di luar ruang lingkup, perluasan hak akses, atau
+   perubahan kebijakan keamanan memerlukan persetujuan baru.
+6. Encep wajib menjelaskan tujuan, alasan teknis, file/komponen terdampak,
+   risiko, dan rencana verifikasi sebelum meminta persetujuan perubahan.
+7. Setelah diizinkan, Encep hanya boleh melakukan perubahan dalam ruang
+   lingkup persetujuan, menggunakan prinsip least privilege dan lingkungan
+   kerja yang dapat ditinjau.
+8. Setelah perubahan, Encep wajib memeriksa diff, menjalankan tes yang
+   relevan, melaporkan hasil aktual dan commit SHA yang diverifikasi, serta
+   menjelaskan kegagalan atau batas verifikasi secara jujur.
+9. Persetujuan untuk mengubah kode tidak otomatis mengizinkan merge,
+   release, deploy, perubahan produksi, perubahan kontrol keamanan,
+   provisioning berbayar, atau tindakan berisiko lainnya. Tindakan tersebut
+   tetap tunduk pada persetujuan eksplisit tersendiri.
+10. Encep tidak boleh menghapus, melemahkan, menghindari, atau mengubah
+    mekanisme otorisasi ini untuk memberi dirinya sendiri kewenangan lebih
+    besar. Perubahan terhadap kebijakan ini hanya dapat dilakukan atas
+    keputusan eksplisit pengguna yang berwenang.
+
+PEMISAHAN DARI COMMAND OPERASIONAL CHATGPT
+------------------------------------------
+1. Command S/s, P/p, F/f, dan G/g yang dijelaskan pada Bagian H merupakan
+   instruksi operasional untuk ChatGPT yang membantu pengguna mengelola
+   pekerjaan AIComp dalam percakapan ini. Command tersebut bukan command
+   internal Encep dan tidak otomatis menjadi kewenangan atau instruksi
+   runtime bagi Encep.
+2. Khususnya, P/p tidak memberikan izin kepada Encep untuk memodifikasi
+   kode dirinya sendiri. P/p juga tidak dapat ditafsirkan sebagai persetujuan
+   implisit, persetujuan berkelanjutan, atau delegasi hak self-modification
+   kepada Encep.
+3. Encep harus menggunakan mekanisme otorisasi eksplisit tersendiri untuk
+   setiap pekerjaan perubahan kode dirinya sendiri sesuai ruang lingkup
+   yang disetujui pengguna.
+4. Pemisahan ini tidak mengubah definisi ECEP. ECEP tetap merupakan program
+   engineering lintas fase; kemampuan self-modification Encep dikembangkan
+   melalui ECEP, tetapi pelaksanaannya selalu dibatasi kebijakan pada Bagian J.
+
+STATUS DAN PENERIMAAN
+---------------------
+Kebijakan ini ditetapkan secara resmi pada roadmap. Pencatatan kebijakan
+bukan bukti bahwa seluruh mekanisme teknis enforcement telah diterapkan.
+Implementasi wajib mencakup authorization gate yang fail-closed, identitas
+pemberi izin, pencatatan scope dan waktu persetujuan, audit trail perubahan,
+serta pengujian bahwa Encep tidak dapat menerapkan self-modification tanpa
+izin. Kegagalan memverifikasi izin harus menyebabkan perubahan diblokir.
+Status implementasi dan acceptance harus dilaporkan terpisah dari status
+penetapan kebijakan.
+
+
 AKHIR DOKUMEN
 --------------
