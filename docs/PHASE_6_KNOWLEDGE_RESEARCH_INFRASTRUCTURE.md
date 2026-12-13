@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, and Phase 5 evidence assembly implemented. Latest verified passing CI is run `483` (`48838423071`) on commit `7e9a911dbb00de905a406f81e5bc9dcf7943de96` (2026-12-11); all workflow steps passed. PR #8 remains Draft and unmerged.  
+**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, Phase 5 evidence assembly, Creator identity-spoof rejection, and transactional audit of idempotent ingestion replays are implemented. Latest verified passing CI before the replay-audit change is run `927` (`48967068061`) on commit `4a34eac1f076e3cb3cd1f14564317c991638f5d3` (2026-12-12); all workflow steps passed. The replay-audit commits `f70d256` and `e6ee5ae` are newer and still require CI verification. PR #8 remains Draft and unmerged.  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
@@ -172,6 +172,7 @@ The implemented runtime now provides:
 - `KnowledgeResearchAssembler`: validates the Phase 5 deterministic multidisciplinary assessment and combines it with bounded Creator-owned evidence. It returns evidence IDs, unknowns, stale/unverified/version warnings, and limitations without generating conclusions or claiming specialist execution.
 - Authenticated routes under `/creator/knowledge` for create, list, search, research assembly, source listing/policy/deletion, and record deletion. Routes reuse the existing `creator_context` read/manage permission boundary and verified Creator identity.
 - Tests cover input bounds, credential-like text rejection, payload idempotency and concurrent recovery, source deduplication/versioning/policy, Creator isolation, cascade deletion, freshness metadata, no-evidence output, and Phase 5 research assembly.
+- Identical idempotency replays now write a transactional `knowledge.ingestion.replay` audit event containing only source and record identifiers; raw content and idempotency keys are not logged.
 
 ### Deliberate limitations
 
