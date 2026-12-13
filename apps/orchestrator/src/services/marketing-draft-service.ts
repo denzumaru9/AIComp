@@ -14,6 +14,23 @@ function onlyKeys(body: Record<string, unknown>, allowed: string[]) {
   for (const key of Object.keys(body)) if (!allowed.includes(key)) throw new AuthError(`Unknown marketing draft field: ${key}`, 400);
 }
 
+async function assertNotEmergencyStopped(tx: Prisma.TransactionClient, creatorId: string): Promise<void> {
+  const state = await tx.creatorSafetyState.findUnique({
+    where: { creatorId },
+    select: { emergencyStopped: true },
+  });
+  if (state?.emergencyStopped) throw new AuthError('JARVIS is stopped by the creator emergency control', 423);
+}
+
+function assemble(input: Parameters<typeof assembleMarketingDraft>[0]) {
+  try {
+    return assembleMarketingDraft(input);
+  } catch (error) {
+    if (error instanceof TypeError) throw new AuthError(error.message, 400);
+    throw error;
+  }
+}
+
 export class MarketingDraftService {
   constructor(private readonly db: PrismaClient) {}
 
@@ -25,7 +42,7 @@ export class MarketingDraftService {
     });
     if (!blueprint) throw new AuthError('Blueprint not found', 404);
     if (blueprint.status !== 'APPROVED_FOR_PLANNING') throw new AuthError('Blueprint must be approved for planning', 409);
-    assembleMarketingDraft({
+    assemble({
       blueprint: {
         id: blueprint.id,
         status: blueprint.status,
@@ -42,11 +59,13 @@ export class MarketingDraftService {
       creatorAssumptions: body.creatorAssumptions as string[] | undefined,
     });
     return this.db.$transaction(async (tx) => {
+      // Re-check the emergency stop inside the persistence transaction.
+      await assertNotEmergencyStopped(tx, creatorId);
       // Re-check the approval gate inside the same transaction as persistence.
       const current = await tx.productServiceBlueprint.findFirst({ where: { id: blueprintId, creatorId } });
       if (!current) throw new AuthError('Blueprint not found', 404);
       if (current.status !== 'APPROVED_FOR_PLANNING') throw new AuthError('Blueprint approval changed; reload it before creating a draft', 409);
-      const result = assembleMarketingDraft({
+      const result = assemble({
         blueprint: {
           id: current.id, status: current.status, title: current.title, kind: current.kind,
           customerSegment: current.customerSegment, problemStatement: current.problemStatement,
@@ -95,6 +114,8 @@ export class MarketingDraftService {
     const note = body.note === undefined || body.note === null ? null : text(body.note, 'note', 2000);
     const reviewedStatus = body.status as 'APPROVED' | 'REJECTED';
     return this.db.$transaction(async (tx) => {
+      // A stop activated after the HTTP boundary check must still block this review.
+      await assertNotEmergencyStopped(tx, creatorId);
       const changed = await tx.marketingDraft.updateMany({
         where: { id, creatorId, status: 'NEEDS_REVIEW' },
         data: { status: reviewedStatus, reviewNote: note, reviewedAt: new Date() },
@@ -111,6 +132,6 @@ export class MarketingDraftService {
           metadata: { draftId: id, status: reviewedStatus } },
       });
       return draft;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 }

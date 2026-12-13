@@ -77,25 +77,42 @@ export function createCreatorIntelligenceHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const isRead = method === 'GET';
+      const isOpportunityRoute = path === '/creator/opportunities'
+        || /^\/creator\/opportunities\/[^/]+(?:\/review)?$/.test(path)
+        || path === '/creator/opportunities/compare';
+      const opportunityMutation = (path === '/creator/opportunities' && method === 'POST')
+        || (/^\/creator\/opportunities\/[^/]+\/review$/.test(path) && method === 'PATCH')
+        || (/^\/creator\/opportunities\/[^/]+$/.test(path) && method === 'DELETE');
       const isMarketingDraftRoute = path === '/creator/marketing-drafts'
         || /^\/creator\/marketing-drafts\/[^/]+(?:\/review)?$/.test(path)
         || /^\/creator\/product-service-blueprints\/[^/]+\/marketing-drafts$/.test(path);
       if (isMarketingDraftRoute) {
         await auth.requirePermission(identity.creatorId, 'marketing_draft', isRead ? 'read' : 'manage');
+        if (!isRead) await auth.assertNotEmergencyStopped(identity.creatorId);
       }
+      const isBlueprintMarketingCreate = /^\/creator\/product-service-blueprints\/[^/]+\/marketing-drafts$/.test(path);
+      const blueprintMutation = (path === '/creator/product-service-blueprints' && method === 'POST')
+        || (/^\/creator\/product-service-blueprints\/[^/]+\/review$/.test(path) && method === 'PATCH')
+        || (/^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path) && method === 'POST');
       const isBlueprintRoute = path === '/creator/product-service-blueprints'
         || /^\/creator\/product-service-blueprints\/[^/]+(?:\/review)?$/.test(path)
         || /^\/creator\/opportunities\/[^/]+\/product-service-blueprints$/.test(path);
-      if (isBlueprintRoute) {
+      if (isBlueprintRoute || isBlueprintMarketingCreate) {
         await auth.requirePermission(
           identity.creatorId,
           'product_service_blueprint',
-          isRead ? 'read' : 'manage',
+          isBlueprintMarketingCreate || isRead ? 'read' : 'manage',
         );
       }
-      if (!path.startsWith('/creator/integrations/')) {
+      if (isOpportunityRoute) {
+        await auth.requirePermission(identity.creatorId, 'opportunity', isRead ? 'read' : 'manage');
+      }
+      // Dedicated feature permissions are sufficient for these scoped resources.
+      // Do not additionally require the broad creator_context permission.
+      if (!path.startsWith('/creator/integrations/') && !isMarketingDraftRoute && !isBlueprintRoute && !isOpportunityRoute) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
+      if (opportunityMutation || blueprintMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
 
       if (path === '/creator/marketing-drafts' && method === 'GET') {
         if (!marketingDrafts) throw new AuthError('Marketing draft service unavailable', 503);

@@ -14,6 +14,11 @@ function onlyKeys(body: Record<string, unknown>, allowed: string[]) {
   for (const key of Object.keys(body)) if (!allowed.includes(key)) throw new AuthError(`Unknown blueprint field: ${key}`, 400);
 }
 
+async function assertNotEmergencyStopped(tx: Prisma.TransactionClient, creatorId: string): Promise<void> {
+  const state = await tx.creatorSafetyState.findUnique({ where: { creatorId }, select: { emergencyStopped: true } });
+  if (state?.emergencyStopped) throw new AuthError('JARVIS is stopped by the creator emergency control', 423);
+}
+
 export class ProductServiceBlueprintService {
   constructor(private readonly db: PrismaClient) {}
 
@@ -26,7 +31,11 @@ export class ProductServiceBlueprintService {
         (!Array.isArray(body.creatorAssumptions) || body.creatorAssumptions.length > 30)) {
       throw new AuthError('creatorAssumptions must contain at most 30 items', 400);
     }
+    const creatorAssumptions = (body.creatorAssumptions ?? []).map((value, index) =>
+      text(value, `creatorAssumptions[${index}]`, 1000),
+    );
     return this.db.$transaction(async (tx) => {
+    await assertNotEmergencyStopped(tx, creatorId);
     const opportunity = await tx.opportunityRecord.findFirst({
       where: { id: opportunityId, creatorId },
       include: {
@@ -43,6 +52,9 @@ export class ProductServiceBlueprintService {
       },
     });
     if (!opportunity) throw new AuthError('Opportunity not found', 404);
+    if (opportunity.reviewStatus !== 'REVIEWED') {
+      throw new AuthError('Opportunity must be reviewed by the Creator before blueprint creation', 409);
+    }
     const assembled = assembleProductServiceBlueprint({
       opportunityId,
       kind,
@@ -50,7 +62,7 @@ export class ProductServiceBlueprintService {
       customerSegment: text(body.customerSegment, 'customerSegment', 300),
       problemStatement: text(body.problemStatement, 'problemStatement', 2000),
       desiredOutcome: text(body.desiredOutcome, 'desiredOutcome', 2000),
-      creatorAssumptions: (body.creatorAssumptions ?? []) as string[],
+      creatorAssumptions,
       evidence: opportunity.evidenceReferences.flatMap((link) => {
         const excerpt = link.evidenceReference.excerpt;
         if (!excerpt?.trim()) return [];
@@ -111,6 +123,7 @@ export class ProductServiceBlueprintService {
     const status = body.status as typeof allowed[number];
     const note = body.note === undefined || body.note === null ? null : text(body.note, 'note', 2000);
     return this.db.$transaction(async (tx) => {
+      await assertNotEmergencyStopped(tx, creatorId);
       const current = await tx.productServiceBlueprint.findFirst({ where: { id, creatorId } });
       if (!current) throw new AuthError('Blueprint not found', 404);
       if (current.status === 'INCOMPLETE' || current.status === 'ARCHIVED') {
