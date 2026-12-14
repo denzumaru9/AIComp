@@ -240,6 +240,16 @@ export class KnowledgeService {
         const racedRecord = racedRequest?.source.records[0];
         if (racedRequest) {
           if (racedRequest.requestHash === requestHash && racedRecord) {
+            await this.db.$transaction(async (tx) => {
+              await tx.securityAuditLog.create({
+                data: {
+                  creatorId,
+                  action: 'knowledge.ingestion.replay',
+                  outcome: 'success',
+                  metadata: { sourceId: racedRequest.source.id, recordId: racedRecord.id, recovery: 'unique-conflict' },
+                },
+              });
+            });
             return { source: racedRequest.source, record: racedRecord, replayed: true };
           }
           throw new AuthError('Idempotency-Key has already been used for another request', 409);
