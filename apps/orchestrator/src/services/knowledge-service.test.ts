@@ -156,6 +156,14 @@ describe('KnowledgeService Creator boundaries', () => {
     expect(result.replayed).toBe(true);
     expect(result.record.id).toBe('record-a');
     expect(db.knowledgeSource.create).not.toHaveBeenCalled();
+    expect(db.securityAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        creatorId: 'creator-a',
+        action: 'knowledge.ingestion.replay',
+        outcome: 'success',
+        metadata: { sourceId: 'source-a', recordId: 'record-a', recovery: 'unique-conflict' },
+      }),
+    });
   });
 
   it('deduplicates repeated content under a stable source key', async () => {
