@@ -705,7 +705,7 @@ describe('background task HTTP boundary', () => {
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
 
-  function authWith(permission: 'read' | 'manage' | 'deny' = 'read') {
+  function authWith(permission: 'read' | 'manage' | 'deny' = 'read', emergencyStopped = false) {
     return {
       authenticate: vi.fn().mockResolvedValue({ creatorId: 'creator-authenticated', sessionId: 'session-1' }),
       requirePermission: vi.fn().mockImplementation(async (_creatorId: string, _resource: string, action: string) => {
@@ -713,6 +713,9 @@ describe('background task HTTP boundary', () => {
           throw new AuthError('Forbidden', 403);
         }
       }),
+      assertNotEmergencyStopped: emergencyStopped
+        ? vi.fn().mockRejectedValue(new AuthError('Emergency stop is active', 423))
+        : vi.fn().mockResolvedValue(undefined),
     } as unknown as CreatorAuthService;
   }
 
@@ -802,5 +805,48 @@ describe('background task HTTP boundary', () => {
     expect(backgroundTasks.list).not.toHaveBeenCalled();
     expect(backgroundTasks.create).not.toHaveBeenCalled();
     expect(backgroundTasks.pause).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['create', '/creator/background-tasks', { 'Idempotency-Key': 'key-1' }, JSON.stringify({ type: 'SYSTEM_HEALTH_CHECK', title: 'Health' })],
+    ['resume', '/creator/background-tasks/task-a/resume', {}, undefined],
+  ] as const)('blocks task %s with 423 while the Creator emergency stop is active', async (_action, path, extraHeaders, body) => {
+    const auth = authWith('manage', true);
+    const backgroundTasks = { create: vi.fn(), resume: vi.fn() };
+    const base = await start(auth, backgroundTasks);
+    const response = await fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test', 'Content-Type': 'application/json', ...extraHeaders },
+      body,
+    });
+    expect(response.status).toBe(423);
+    expect(auth.assertNotEmergencyStopped).toHaveBeenCalledWith('creator-authenticated');
+    expect(backgroundTasks.create).not.toHaveBeenCalled();
+    expect(backgroundTasks.resume).not.toHaveBeenCalled();
+  });
+
+  it.each(['pause', 'cancel'] as const)('keeps %s available while the Creator emergency stop is active', async (action) => {
+    const auth = authWith('manage', true);
+    const backgroundTasks = { [action]: vi.fn().mockResolvedValue({ id: 'task-a', status: action.toUpperCase() }) };
+    const base = await start(auth, backgroundTasks);
+    const response = await fetch(`${base}/creator/background-tasks/task-a/${action}`, {
+      method: 'POST', headers: { Authorization: 'Bearer test' },
+    });
+    expect(response.status).toBe(200);
+    expect(backgroundTasks[action]).toHaveBeenCalledWith('creator-authenticated', 'task-a');
+    expect(auth.assertNotEmergencyStopped).not.toHaveBeenCalled();
+  });
+
+  it('keeps task reads available while the Creator emergency stop is active', async () => {
+    const auth = authWith('read', true);
+    const backgroundTasks = {
+      list: vi.fn().mockResolvedValue([{ id: 'task-a' }]),
+      summary: vi.fn().mockResolvedValue({ total: 1 }),
+    };
+    const base = await start(auth, backgroundTasks);
+    const list = await fetch(`${base}/creator/background-tasks`, { headers: { Authorization: 'Bearer test' } });
+    const summary = await fetch(`${base}/creator/background-tasks/summary`, { headers: { Authorization: 'Bearer test' } });
+    expect([list.status, summary.status]).toEqual([200, 200]);
+    expect(auth.assertNotEmergencyStopped).not.toHaveBeenCalled();
   });
 });

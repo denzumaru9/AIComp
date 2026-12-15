@@ -83,6 +83,10 @@ export function createCreatorIntelligenceHandler(
       if (isBackgroundTaskRoute) {
         await auth.requirePermission(identity.creatorId, 'background_task', isRead ? 'read' : 'manage');
       }
+      // Creating or resuming a task starts new work, so it is blocked during an Emergency Stop.
+      // Pause and cancel only reduce activity and must stay available as safety controls.
+      const backgroundTaskStartsWork = method === 'POST'
+        && (path === '/creator/background-tasks' || /^\/creator\/background-tasks\/[^/]+\/resume$/.test(path));
       const isOpportunityRoute = path === '/creator/opportunities'
         || /^\/creator\/opportunities\/[^/]+(?:\/review)?$/.test(path)
         || path === '/creator/opportunities/compare';
@@ -118,7 +122,7 @@ export function createCreatorIntelligenceHandler(
       if (!path.startsWith('/creator/integrations/') && !isMarketingDraftRoute && !isBlueprintRoute && !isOpportunityRoute) {
         await auth.requirePermission(identity.creatorId, 'creator_context', isRead ? 'read' : 'manage');
       }
-      if (opportunityMutation || blueprintMutation) await auth.assertNotEmergencyStopped(identity.creatorId);
+      if (opportunityMutation || blueprintMutation || backgroundTaskStartsWork) await auth.assertNotEmergencyStopped(identity.creatorId);
 
       if (path === '/creator/background-tasks/summary' && method === 'GET') {
         if (!backgroundTasks) throw new AuthError('Background task service unavailable', 503);
