@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, Phase 5 evidence assembly, Creator identity-spoof rejection, and transactional audit of normal idempotent ingestion replays are implemented. CI run `1124` (`49105181924`) passed on commit `f5650451ca905001c308efae9810808ecb612bc8` (2026-12-13); all workflow steps passed. A follow-up hardening change now also audits concurrent uniqueness-conflict replay recovery; commits `a3269f8` and `7e409c9` are newer and require CI verification. PR #8 remains Draft and unmerged.  
+**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, Phase 5 evidence assembly, Creator identity-spoof rejection, and transactional audit of normal and concurrent idempotent ingestion replays are implemented. CI run `1127` (`49272970178`) passed on the current PR head `1f138a13ccfac5efba8156db5bcf421e3dfb3d89` (2026-12-14); Prisma generation/validation, workspace typecheck, PostgreSQL migration-backed Orchestrator tests, build, and health smoke test all passed. PR #8 remains Draft and unmerged; independent human security review remains outstanding.  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
