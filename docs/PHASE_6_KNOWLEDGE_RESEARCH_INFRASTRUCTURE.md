@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, Phase 5 evidence assembly, Creator identity-spoof rejection, and transactional audit of normal and concurrent idempotent ingestion replays are implemented. CI run `1131` (`49526811939`) passed on PR head `bebfcd4d967b2e39072e67488f140119dab5c124` (2026-12-15); Prisma generation/validation, workspace typecheck, PostgreSQL migration-backed Orchestrator tests, build, and health smoke test all passed. This verifies the documented head at that run; any subsequent commit requires its own CI result. PR #8 remains Draft and unmerged; independent human security review remains outstanding.  
+**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, Phase 5 evidence assembly, Creator identity-spoof rejection, and transactional audit of normal and concurrent idempotent ingestion replays are implemented. CI run `1132` (`49788782499`) passed on PR head `c0a69fb533bbff3bda8c0068054220e2d2cfd767` (2026-12-16); Prisma generation/validation, workspace typecheck, PostgreSQL migration-backed Orchestrator tests, build, and health smoke test all passed. This verifies that exact head only; any subsequent commit requires its own CI result. PR #8 remains Draft and unmerged; independent human security review remains outstanding.  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
@@ -120,6 +120,7 @@ All contracts are proposals until validated against the existing Prisma schema, 
 - [x] Provenance, content hash, retrieval time, version, freshness, and stable evidence locators are preserved.
 - [x] Retrieval returns bounded evidence references and a clear no-evidence result.
 - [ ] Stale, conflicting, and unknown-freshness evidence is explicitly represented.
+- [ ] Serialize or safely reject concurrent version creation for the same Creator/source when different payloads use different idempotency keys; add a PostgreSQL race test proving no duplicate version number or multiple CURRENT records can commit.
 - [x] Source deletion cascades through records, normalized chunks, lexical index rows, evidence references, and ingestion jobs; no separate content cache is introduced.
 - [x] No arbitrary URL fetch, unrestricted crawling, shell, browser automation, or external side effect is introduced.
 - [x] Unit, PostgreSQL integration, Creator-isolation, migration, and concurrent idempotency-recovery tests pass in CI.
@@ -178,7 +179,7 @@ The implemented runtime now provides:
 
 - Only user-submitted plain text is accepted. No arbitrary URL fetching, uploaded-file parsing, HTML/PDF/office parsing, browser, shell, external connector, or autonomous ingestion is enabled.
 - Search uses PostgreSQL's `simple` text configuration and is lexical, not semantic.
-- External-source freshness refresh and semantic contradiction detection are not implemented. Research output explicitly sets `conflictAssessment: NOT_ASSESSED`; multiple versions of one source are not treated as independent corroboration.
+- Concurrent same-key idempotency recovery is implemented and tested. Concurrent version creation for different payloads on the same stable source is not yet proven safe; the current read-latest-then-increment flow needs a database-backed serialization/uniqueness strategy and a PostgreSQL race test. External-source freshness refresh and semantic contradiction detection are not implemented. Research output explicitly sets `conflictAssessment: NOT_ASSESSED`; multiple versions of one source are not treated as independent corroboration.
 - The Phase 5 assessment is deterministic planning metadata; selected specialists are not executed by this research assembler.
 - These endpoints are not a production-readiness claim; independent security review and Phase 3–4 gates remain required.
 
