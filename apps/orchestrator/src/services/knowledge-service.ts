@@ -121,6 +121,11 @@ export class KnowledgeService {
       }
 
       const canonicalLocator = sourceKey === null ? null : `user-text:${sourceKey}`;
+      // Serialize version creation for this Creator/source inside the transaction.
+      // The two-key PostgreSQL advisory lock is transaction-scoped and releases on commit/rollback.
+      if (canonicalLocator !== null) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${creatorId}), hashtext(${canonicalLocator}))`;
+      }
       let source = canonicalLocator === null
         ? null
         : await tx.knowledgeSource.findUnique({
