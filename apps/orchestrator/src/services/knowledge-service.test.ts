@@ -220,6 +220,25 @@ describe('KnowledgeService Creator boundaries', () => {
     });
   });
 
+  it('takes a transaction-scoped Creator/source advisory lock before version lookup', async () => {
+    const db = database();
+    db.knowledgeSource.findUnique.mockResolvedValue({
+      id: 'source-a', creatorId: 'creator-a', policyState: 'APPROVED',
+    });
+    db.knowledgeRecord.findFirst.mockResolvedValue({
+      id: 'record-v1', version: 1, contentHash: contentHash('old version'), chunks: [],
+    });
+    const service = new KnowledgeService(db as unknown as PrismaClient);
+    await service.createTextRecord('creator-a', {
+      title: 'Updated notes', content: 'new version', sourceKey: 'project-notes',
+    }, 'request-version-lock');
+
+    expect(db.$queryRaw).toHaveBeenCalledOnce();
+    expect(db.$queryRaw.mock.calls[0]![0]).toContain('pg_advisory_xact_lock');
+    expect(db.$queryRaw.mock.calls[0]!).toContain('creator-a');
+    expect(db.$queryRaw.mock.calls[0]!).toContain('user-text:project-notes');
+  });
+
   it('does not ingest into a paused or revoked source', async () => {
     const db = database();
     db.knowledgeSource.findUnique.mockResolvedValue({
