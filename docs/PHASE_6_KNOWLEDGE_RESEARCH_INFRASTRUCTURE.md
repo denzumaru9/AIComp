@@ -1,6 +1,6 @@
 # Phase 6 — Knowledge & Research Infrastructure
 
-**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, Phase 5 evidence assembly, Creator identity-spoof rejection, and transactional audit of normal and concurrent idempotent ingestion replays are implemented. CI run `1133` (`50040993131`) passed on PR head `a1d3c0c0049a13d491f75d6a7942ac8c2711a70c` (2026-12-17); Prisma generation/validation, workspace typecheck, PostgreSQL migration-backed Orchestrator tests, build, and health smoke test all passed. This verifies that exact head only; any subsequent commit requires its own CI result. PR #8 remains Draft and unmerged; independent human security review remains outstanding.  
+**Status:** Creator-scoped knowledge ingestion, source controls, stable-source deduplication/versioning, freshness-aware retrieval, Phase 5 evidence assembly, Creator identity-spoof rejection, and transactional audit of normal and concurrent idempotent ingestion replays are implemented. CI run `1134` (`50284415773`) passed on exact PR head `7cd92e1a514cf5debcc8e1bdb00b751c079c82a9` (2026-12-18); Prisma generation/validation, workspace typecheck, PostgreSQL migration-backed Orchestrator tests, build, and health smoke test all passed. This verifies that exact head only; subsequent implementation commits `3d77cd0` and `5a3e787` require their own CI result. PR #8 remains Draft and unmerged; independent human security review remains outstanding.  
 **Branch:** `phase-6/knowledge-research-infrastructure`  
 **Base:** `phase-5/general-intelligence-reasoning`  
 **Prerequisites:** Phase 5 multidisciplinary assessment; Phase 3 Creator security and Phase 4 Creator ownership boundaries remain upstream dependencies.  
@@ -120,7 +120,8 @@ All contracts are proposals until validated against the existing Prisma schema, 
 - [x] Provenance, content hash, retrieval time, version, freshness, and stable evidence locators are preserved.
 - [x] Retrieval returns bounded evidence references and a clear no-evidence result.
 - [ ] Stale, conflicting, and unknown-freshness evidence is explicitly represented.
-- [ ] Serialize or safely reject concurrent version creation for the same Creator/source when different payloads use different idempotency keys; add a PostgreSQL race test proving no duplicate version number or multiple CURRENT records can commit.
+- [x] Serialize concurrent version creation for the same Creator/source using a transaction-scoped PostgreSQL advisory lock keyed by Creator and canonical locator; a unit test verifies the lock path.
+- [ ] Add a PostgreSQL race test proving different-payload concurrent ingestion cannot commit duplicate version numbers or multiple CURRENT records; assess whether a database-level partial unique constraint is practical.
 - [x] Source deletion cascades through records, normalized chunks, lexical index rows, evidence references, and ingestion jobs; no separate content cache is introduced.
 - [x] No arbitrary URL fetch, unrestricted crawling, shell, browser automation, or external side effect is introduced.
 - [x] Unit, PostgreSQL integration, Creator-isolation, migration, and concurrent idempotency-recovery tests pass in CI.
@@ -179,7 +180,7 @@ The implemented runtime now provides:
 
 - Only user-submitted plain text is accepted. No arbitrary URL fetching, uploaded-file parsing, HTML/PDF/office parsing, browser, shell, external connector, or autonomous ingestion is enabled.
 - Search uses PostgreSQL's `simple` text configuration and is lexical, not semantic.
-- Concurrent same-key idempotency recovery is implemented and tested. Concurrent version creation for different payloads on the same stable source is not yet proven safe; the current read-latest-then-increment flow needs a database-backed serialization/uniqueness strategy and a PostgreSQL race test. External-source freshness refresh and semantic contradiction detection are not implemented. Research output explicitly sets `conflictAssessment: NOT_ASSESSED`; multiple versions of one source are not treated as independent corroboration.
+- Concurrent same-key idempotency recovery is implemented and tested. Concurrent version creation for different payloads on the same stable source now takes a transaction-scoped PostgreSQL advisory lock keyed by Creator and canonical source locator before reading the latest version. A unit test verifies lock invocation; a real PostgreSQL race test and database-level invariant for one CURRENT record remain required. External-source freshness refresh and semantic contradiction detection are not implemented. Research output explicitly sets `conflictAssessment: NOT_ASSESSED`; multiple versions of one source are not treated as independent corroboration.
 - The Phase 5 assessment is deterministic planning metadata; selected specialists are not executed by this research assembler.
 - These endpoints are not a production-readiness claim; independent security review and Phase 3–4 gates remain required.
 
